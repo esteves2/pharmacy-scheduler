@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { employeeApi } from '../api/client'
-import type { EmployeeDetailDto } from '../api/types'
+import { employeeApi, absenceApi } from '../api/client'
+import type { EmployeeDetailDto, AbsenceResponse, AbsenceType } from '../api/types'
 
 interface SlideOverProps {
   employee: EmployeeDetailDto
@@ -170,8 +170,54 @@ function SlideOver({ employee, onSave, onClose }: SlideOverProps) {
   )
 }
 
+// --- Status derivation from absences ---
+
+type StatusKey = 'AVAILABLE' | AbsenceType
+
+const STATUS_STYLES: Record<StatusKey, { label: string; bg: string; text: string; dot: string }> = {
+  AVAILABLE:  { label: 'Disponível',  bg: 'bg-emerald-50', text: 'text-emerald-700', dot: 'bg-emerald-500' },
+  FERIAS:     { label: 'Férias',      bg: 'bg-blue-50',    text: 'text-blue-700',    dot: 'bg-blue-500'    },
+  SICK:       { label: 'Doença',      bg: 'bg-red-50',     text: 'text-red-700',     dot: 'bg-red-500'     },
+  FOLGA:      { label: 'Folga',       bg: 'bg-slate-100',  text: 'text-slate-600',   dot: 'bg-slate-400'   },
+  MATERNITY:  { label: 'Maternidade', bg: 'bg-pink-50',    text: 'text-pink-700',    dot: 'bg-pink-500'    },
+  BIRTHDAY:   { label: 'Aniversário', bg: 'bg-amber-50',   text: 'text-amber-700',   dot: 'bg-amber-500'   },
+  OTHER:      { label: 'Ausência',    bg: 'bg-orange-50',  text: 'text-orange-700',  dot: 'bg-orange-500'  },
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const shortDate = (dateStr: string) =>
+  new Date(dateStr + 'T00:00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })
+
+interface EmployeeStatus {
+  today: AbsenceType | null
+  upcoming: { type: AbsenceType; start: string } | null
+}
+
+function deriveStatus(empId: number, absences: AbsenceResponse[], todayStr: string): EmployeeStatus {
+  const mine = absences.filter(a => a.employee.id === empId)
+  const current = mine.find(a => a.startDate <= todayStr && todayStr <= a.endDate)
+  if (current) return { today: current.type, upcoming: null }
+  const next = mine
+    .filter(a => a.startDate > todayStr)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+  return { today: null, upcoming: next ? { type: next.type, start: next.startDate } : null }
+}
+
+function StatusPill({ status }: { status: EmployeeStatus }) {
+  const key: StatusKey = status.today ?? 'AVAILABLE'
+  const s = STATUS_STYLES[key]
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${s.bg} ${s.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
+      {s.label}
+    </span>
+  )
+}
+
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<EmployeeDetailDto[]>([])
+  const [absences,  setAbsences]  = useState<AbsenceResponse[]>([])
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState<string | null>(null)
   const [editing, setEditing]     = useState<EmployeeDetailDto | null>(null)
@@ -182,6 +228,13 @@ export default function EmployeesPage() {
       .then(setEmployees)
       .catch(e => setError(e instanceof Error ? e.message : 'Erro desconhecido'))
       .finally(() => setLoading(false))
+
+    const today = new Date()
+    const horizon = new Date(today)
+    horizon.setDate(today.getDate() + 14)
+    absenceApi.list(isoDate(today), isoDate(horizon))
+      .then(setAbsences)
+      .catch(() => {/* status is a non-critical enrichment; fail silently */})
   }, [])
 
   const handleSave = (updated: EmployeeDetailDto) => {
@@ -189,8 +242,10 @@ export default function EmployeesPage() {
     setEditing(null)
   }
 
+  const todayStr = isoDate(new Date())
+
   return (
-    <div className="p-8 max-w-2xl mx-auto">
+    <div className="p-8 max-w-5xl mx-auto">
       <h1 className="text-2xl font-semibold text-gray-800 mb-6">Funcionários</h1>
 
       {error && (
@@ -200,29 +255,36 @@ export default function EmployeesPage() {
       {loading ? (
         <p className="text-sm text-gray-400">A carregar...</p>
       ) : (
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-          {employees.map((emp, i) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {employees.map(emp => {
+            const status = deriveStatus(emp.id, absences, todayStr)
+            const upcomingLabel = status.upcoming
+              ? `${STATUS_STYLES[status.upcoming.type].label} a partir de ${shortDate(status.upcoming.start)}`
+              : null
             return (
               <button
                 key={emp.id}
                 onClick={() => setEditing(emp)}
-                className={`w-full flex items-center justify-between px-6 py-4 hover:bg-gray-50 transition-colors text-left ${i > 0 ? 'border-t border-gray-100' : ''}`}
+                className="group text-left bg-white border border-gray-200 rounded-xl p-4 shadow-sm hover:shadow-md hover:border-gray-300 transition-all flex flex-col gap-3"
               >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-base font-semibold text-gray-800 leading-tight">{emp.name}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${emp.role === 'F' ? 'bg-brand-faint text-brand' : 'bg-teal-100 text-teal-700'}`}>
+                    {emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}
+                  </span>
+                </div>
+
                 <div className="flex flex-col gap-1">
-                  <span className="text-base font-medium text-gray-800">{emp.name}</span>
-                  {(emp.phone || emp.email) && (
-                    <span className="text-sm text-gray-400">{emp.phone ?? emp.email}</span>
+                  <StatusPill status={status} />
+                  {upcomingLabel && (
+                    <span className="text-xs text-gray-400 pl-0.5">{upcomingLabel}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-xs text-gray-400">
-                    Férias: {emp.holidaysUsed}/22
-                  </span>
-                  {emp.notes && (
-                    <span className="text-sm text-gray-300" title={emp.notes}>📝</span>
-                  )}
-                  <span className={`text-sm px-3 py-1 rounded-full font-medium ${emp.role === 'F' ? 'bg-brand-faint text-brand' : 'bg-teal-100 text-teal-700'}`}>
-                    {emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}
+
+                <div className="mt-auto pt-3 border-t border-gray-100 flex items-center justify-between">
+                  <span className="text-xs text-gray-500">Férias restantes</span>
+                  <span className={`text-sm font-semibold ${emp.holidaysRemaining === 0 ? 'text-red-600' : 'text-gray-800'}`}>
+                    {emp.holidaysRemaining}<span className="text-xs font-normal text-gray-400"> / 22</span>
                   </span>
                 </div>
               </button>
