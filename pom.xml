@@ -208,6 +208,13 @@
 										<argument>${project.build.directory}/jpackage-input</argument>
 										<argument>--main-jar</argument>
 										<argument>app.jar</argument>
+										<!-- Bundle a COMPLETE runtime. Without this, jpackage jlinks a trimmed
+										     runtime from the fat jar and can't see the nested libraries, so it
+										     omits modules the app needs at startup (java.sql for JDBC/SQLite,
+										     java.desktop for the browser launch) and the app crashes instantly
+										     on a clean machine. Pointing at the full JDK guarantees all modules. -->
+										<argument>--runtime-image</argument>
+										<argument>${java.home}</argument>
 										<argument>--name</argument>
 										<argument>Farmacia Scheduler</argument>
 										<argument>--app-version</argument>
