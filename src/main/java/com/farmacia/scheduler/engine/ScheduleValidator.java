@@ -8,14 +8,24 @@ import java.util.stream.Collectors;
 
 public class ScheduleValidator {
 
-    private static final double WEEKLY_HOURS_UPPER = ShiftTemplates.OVERTIME_THRESHOLD_HOURS;
-    private static final double WEEKLY_HOURS_LOWER = ShiftTemplates.UNDERTIME_THRESHOLD_HOURS;
-
     public List<ValidationMessage> validate(
             List<DayPlan> days,
             WeekAccumulator accumulator,
             Map<Long, String> idToName,
             Map<Long, Double> absenceCredits) {
+        return validate(days, accumulator, idToName, absenceCredits, Map.of());
+    }
+
+    /**
+     * Hours are checked against each employee's own weekly target (40h unless a reduced-hours
+     * period applies): over the target is an ERROR, more than 3h under it a WARNING. Decision 036.
+     */
+    public List<ValidationMessage> validate(
+            List<DayPlan> days,
+            WeekAccumulator accumulator,
+            Map<Long, String> idToName,
+            Map<Long, Double> absenceCredits,
+            Map<Long, Integer> weeklyTargets) {
 
         List<ValidationMessage> messages = new ArrayList<>();
 
@@ -28,13 +38,15 @@ public class ScheduleValidator {
             double worked = entry.getValue();
             double effective = worked + absenceCredits.getOrDefault(employeeId, 0.0);
             String name = idToName.getOrDefault(employeeId, "Funcionário " + employeeId);
+            int target = ShiftTemplates.targetHours(weeklyTargets, employeeId);
+            double floor = ShiftTemplates.undertimeFloor(target);
 
-            if (worked > WEEKLY_HOURS_UPPER) {
+            if (worked > target) {
                 messages.add(ValidationMessage.error(null, null,
-                        name + " ultrapassa " + (int) WEEKLY_HOURS_UPPER + "h (" + worked + "h)"));
-            } else if (effective < WEEKLY_HOURS_LOWER) {
+                        name + " ultrapassa " + target + "h (" + worked + "h)"));
+            } else if (effective < floor) {
                 messages.add(ValidationMessage.warning(null, null,
-                        name + " abaixo de " + (int) WEEKLY_HOURS_LOWER + "h (" + effective + "h efectivas)"));
+                        name + " abaixo de " + (int) floor + "h (" + effective + "h efectivas)"));
             }
         }
 

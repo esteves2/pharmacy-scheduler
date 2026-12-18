@@ -30,12 +30,109 @@ public class WeekdayFiller {
             Set<Long> weekendWorkerIds,
             Map<Long, Integer> breaksThisWeek,
             List<ValidationMessage> messages) {
+        return fillWeekday(date, dayType, employees, absentEmployeeIds, accumulator, slotOwnerForWeek,
+                hadBreakShiftLastWeek, weekendWorkerIds, breaksThisWeek, messages, Map.of(), Map.of());
+    }
+
+    public DayPlan fillWeekday(
+            LocalDate date,
+            DayType dayType,
+            List<Employee> employees,
+            Set<Long> absentEmployeeIds,
+            WeekAccumulator accumulator,
+            Map<Integer, Long> slotOwnerForWeek,
+            Set<Long> hadBreakShiftLastWeek,
+            Set<Long> weekendWorkerIds,
+            Map<Long, Integer> breaksThisWeek,
+            List<ValidationMessage> messages,
+            Map<Long, Integer> weeklyTargets,
+            Map<Long, Integer> reducedHoursToday) {
+        return fillWeekday(date, dayType, employees, absentEmployeeIds, accumulator, slotOwnerForWeek,
+                hadBreakShiftLastWeek, weekendWorkerIds, breaksThisWeek, messages, weeklyTargets,
+                reducedHoursToday, Map.of());
+    }
+
+    /**
+     * @param weeklyTargets      employee → weekly hours, for anyone not on the standard 40h.
+     * @param reducedHoursToday  reduced-hours workers who work today → their hours today. They work
+     *                           a straight shift from 09:00 and never take the 08:00 opening or
+     *                           22:00 closing anchors. Decisions 036 and 039.
+     * @param fixedToday         workers on a fixed schedule today → {start, end}. They work exactly
+     *                           that and take the midday slot closest to it. Decision 040.
+     */
+    public DayPlan fillWeekday(
+            LocalDate date,
+            DayType dayType,
+            List<Employee> employees,
+            Set<Long> absentEmployeeIds,
+            WeekAccumulator accumulator,
+            Map<Integer, Long> slotOwnerForWeek,
+            Set<Long> hadBreakShiftLastWeek,
+            Set<Long> weekendWorkerIds,
+            Map<Long, Integer> breaksThisWeek,
+            List<ValidationMessage> messages,
+            Map<Long, Integer> weeklyTargets,
+            Map<Long, Integer> reducedHoursToday,
+            Map<Long, LocalTime[]> fixedToday) {
 
         DayPlan plan = new DayPlan(date, dayType);
-        LocalTime[][] slots = ShiftTemplates.WEEKDAY_SLOTS;
+        Map<Long, Employee> byId = new HashMap<>();
+        employees.forEach(e -> byId.put(e.getId(), e));
 
-        for (int i = 0; i < slots.length; i++) {
-            LocalTime[] slot = slots[i];
+        // --- Reduced hours: a straight shift of today's share from 09:00 ---
+        for (Map.Entry<Long, Integer> r : reducedHoursToday.entrySet()) {
+            Employee emp = byId.get(r.getKey());
+            if (emp == null || absentEmployeeIds.contains(emp.getId())) continue;
+            LocalTime start = ShiftTemplates.REDUCED_HOURS_START;
+            place(plan, accumulator, emp, date, start, start.plusHours(r.getValue()), null, null);
+        }
+
+        // --- Fixed schedules: exactly their own shift ---
+        for (Map.Entry<Long, LocalTime[]> f : fixedToday.entrySet()) {
+            Employee emp = byId.get(f.getKey());
+            if (emp == null || absentEmployeeIds.contains(emp.getId()) || plan.hasEmployee(emp.getId())) continue;
+            place(plan, accumulator, emp, date, f.getValue()[0], f.getValue()[1], null, null);
+        }
+
+        // --- Today's midday layout, from how many full-length people are in ---
+        long fullLength = employees.stream()
+                .filter(e -> !absentEmployeeIds.contains(e.getId()))
+                .filter(e -> !reducedHoursToday.containsKey(e.getId()))
+                .count();
+        LinkedHashMap<Integer, LocalTime[]> midday =
+                ShiftTemplates.middayLayout((int) fullLength - 4, !reducedHoursToday.isEmpty());
+        // Each fixed-schedule worker present takes the midday shift closest to their own.
+        for (Long fixedId : fixedToday.keySet()) {
+            if (!plan.hasEmployee(fixedId) || midday.isEmpty()) continue;
+            LocalTime[] own = fixedToday.get(fixedId);
+            Integer closest = null;
+            long best = Long.MAX_VALUE;
+            for (Map.Entry<Integer, LocalTime[]> m : midday.entrySet()) {
+                long distance = Math.abs(minutes(m.getValue()[0]) - minutes(own[0]))
+                        + Math.abs(minutes(m.getValue()[1]) - minutes(own[1]));
+                // On a tie, give up the shift that ends earlier: the later one covers 18-19.
+                if (distance < best || (distance == best && closest != null
+                        && m.getValue()[1].isBefore(midday.get(closest)[1]))) {
+                    best = distance;
+                    closest = m.getKey();
+                }
+            }
+            midday.remove(closest);
+        }
+
+        // Fill order: openers, the early/middle midday slots, closers, the late midday slot.
+        LinkedHashMap<Integer, LocalTime[]> slots = new LinkedHashMap<>();
+        slots.put(0, ShiftTemplates.OPENING);
+        slots.put(1, ShiftTemplates.OPENING);
+        if (midday.containsKey(ShiftTemplates.SLOT_EARLY)) slots.put(ShiftTemplates.SLOT_EARLY, midday.get(ShiftTemplates.SLOT_EARLY));
+        if (midday.containsKey(ShiftTemplates.SLOT_MIDDLE)) slots.put(ShiftTemplates.SLOT_MIDDLE, midday.get(ShiftTemplates.SLOT_MIDDLE));
+        slots.put(4, ShiftTemplates.CLOSING);
+        slots.put(5, ShiftTemplates.CLOSING);
+        if (midday.containsKey(ShiftTemplates.SLOT_LATE)) slots.put(ShiftTemplates.SLOT_LATE, midday.get(ShiftTemplates.SLOT_LATE));
+
+        for (Map.Entry<Integer, LocalTime[]> entry : slots.entrySet()) {
+            int i = entry.getKey();
+            LocalTime[] slot = entry.getValue();
             LocalTime start      = slot[0];
             LocalTime end        = slot[1];
             LocalTime breakStart = slot[2];
@@ -43,13 +140,13 @@ public class WeekdayFiller {
 
             Employee pick = pickEmployee(
                     i, employees, absentEmployeeIds, plan, accumulator,
-                    breakStart, slotOwnerForWeek, hadBreakShiftLastWeek, weekendWorkerIds);
+                    breakStart, slotOwnerForWeek, hadBreakShiftLastWeek, weekendWorkerIds,
+                    reducedHoursToday.keySet());
 
             if (pick == null) {
-                // Slots 0-5 are essential; 6-7 are optional overflow. Only warn when an
-                // essential slot cannot be filled — empty overflow under low staffing is
-                // expected, and the validator's headcount checks catch real coverage gaps.
-                if (i < 6) {
+                // Only the opening and closing anchors are essential; an empty midday slot means
+                // the day is short and the validator's headcount checks report it.
+                if (i == 0 || i == 1 || i == 4 || i == 5) {
                     messages.add(ValidationMessage.warning(date, start.getHour(),
                             "Could not fill slot " + start + "-" + end + " (no available employees)"));
                 }
@@ -60,47 +157,37 @@ public class WeekdayFiller {
             slotOwnerForWeek.putIfAbsent(i, pick.getId());
 
             // --- Weekly break budget (max 2 lunch breaks per person per week) ---
-            // Keep the worker in the same window all week, but only let them take the
-            // lunch break twice. Past the budget, swap the break shift for the no-break
-            // variant of the same window — for the late slot that's 11-19 (still covers
-            // the 18-19 shoulder), for the 09-18 midday slot that's 09-17. See decision 019.
+            // Past the budget, swap the break shift for the straight variant of the same window:
+            // 10-19 break -> 11-19 (still covers the 18-19 shoulder), 09-18 break -> 09-17.
+            // See decision 019.
             LocalTime aStart = start, aEnd = end, aBrkStart = breakStart, aBrkEnd = breakEnd;
             if (breakStart != null) {
                 int used = breaksThisWeek.getOrDefault(pick.getId(), 0);
                 if (used >= 2) {
                     aBrkStart = null;
                     aBrkEnd = null;
-                    if (start.getHour() == 10) {            // 10-19 break -> 11-19 straight
+                    if (start.getHour() == 10) {
                         aStart = LocalTime.of(11, 0);
                         aEnd = LocalTime.of(19, 0);
-                    } else if (start.getHour() == 9) {       // 09-18 break -> 09-17 straight
+                    } else if (start.getHour() == 9) {
                         aEnd = LocalTime.of(17, 0);
                     }
                 } else {
                     breaksThisWeek.put(pick.getId(), used + 1);
                 }
             }
-
-            SlotAssignment assignment = new SlotAssignment(
-                    pick.getId(), pick.getName(), pick.getRole(),
-                    date, aStart, aEnd, aBrkStart, aBrkEnd);
-            plan.addAssignment(assignment);
-            accumulator.addHours(pick.getId(), assignment.hoursWorked());
+            place(plan, accumulator, pick, date, aStart, aEnd, aBrkStart, aBrkEnd);
         }
 
         // --- Overstaffing: absorb every otherwise-idle worker with an extra midday shift ---
-        // Scales to any staff count, so the app needs no rebuild when someone goes on leave
-        // or returns (e.g. maternity). The real schedules never add a third morning or
-        // evening — spare bodies always land in the midday band — so each extra cycles
-        // through the three common straight (no-break) midday shifts. Fires only for workers
-        // still unassigned today (true overstaffing) whose extra 8h keeps them <= 40h, most
-        // under-allocated first. See decisions 017 and 020.
+        // Fires only for workers still unassigned today whose extra 8h keeps them within their
+        // weekly target, most under-allocated first. See decisions 017 and 020.
         for (int placed = 0; ; placed++) {
             Employee extra = employees.stream()
                     .filter(emp -> !absentEmployeeIds.contains(emp.getId()))
                     .filter(emp -> !plan.hasEmployee(emp.getId()))
                     .filter(emp -> accumulator.getWeeklyHours(emp.getId()) + 8
-                            <= ShiftTemplates.OVERTIME_THRESHOLD_HOURS)
+                            <= ShiftTemplates.targetHours(weeklyTargets, emp.getId()))
                     .min(Comparator
                             .comparingDouble((Employee emp) ->
                                     accumulator.getPriorWeeksHours(emp.getId())
@@ -108,35 +195,47 @@ public class WeekdayFiller {
                             .thenComparingLong(Employee::getId))
                     .orElse(null);
             if (extra == null) break;
-            LocalTime[] shift = EXTRA_MIDDAY_SHIFTS[placed % EXTRA_MIDDAY_SHIFTS.length];
-            SlotAssignment assignment = new SlotAssignment(
-                    extra.getId(), extra.getName(), extra.getRole(),
-                    date, shift[0], shift[1], null, null);
-            plan.addAssignment(assignment);
-            accumulator.addHours(extra.getId(), assignment.hoursWorked());
+            LocalTime[] shift = ShiftTemplates.EXTRA_MIDDAY_SHIFTS[placed % ShiftTemplates.EXTRA_MIDDAY_SHIFTS.length];
+            place(plan, accumulator, extra, date, shift[0], shift[1], null, null);
         }
 
         return plan;
     }
 
-    // Straight (no-break) midday shifts used for overstaffing extras, in the proportions
-    // the real Excel uses them. No lunch break, so they never affect the break budget.
-    private static final LocalTime[][] EXTRA_MIDDAY_SHIFTS = {
-            { LocalTime.of(9, 0),  LocalTime.of(17, 0) },
-            { LocalTime.of(11, 0), LocalTime.of(19, 0) },
-            { LocalTime.of(10, 0), LocalTime.of(18, 0) },
-    };
+    private static void place(DayPlan plan, WeekAccumulator accumulator, Employee emp, LocalDate date,
+                              LocalTime start, LocalTime end, LocalTime breakStart, LocalTime breakEnd) {
+        SlotAssignment assignment = new SlotAssignment(
+                emp.getId(), emp.getName(), emp.getRole(), date, start, end, breakStart, breakEnd);
+        plan.addAssignment(assignment);
+        accumulator.addHours(emp.getId(), assignment.hoursWorked());
+    }
+
+    private static int minutes(LocalTime t) {
+        return t.getHour() * 60 + t.getMinute();
+    }
 
     private Employee pickEmployee(
             int slotIndex,
             List<Employee> employees,
-            Set<Long> absentEmployeeIds,
+            Set<Long> absentToday,
             DayPlan plan,
             WeekAccumulator accumulator,
             LocalTime breakStart,
             Map<Integer, Long> slotOwnerForWeek,
             Set<Long> hadBreakShiftLastWeek,
-            Set<Long> weekendWorkerIds) {
+            Set<Long> weekendWorkerIds,
+            Set<Long> reducedToday) {
+
+        // Opening (08-16) and closing (14-22) anchors need full-length shifts.
+        boolean anchorSlot = slotIndex == 0 || slotIndex == 1 || slotIndex == 4 || slotIndex == 5;
+        final Set<Long> absentEmployeeIds;
+        if (anchorSlot && !reducedToday.isEmpty()) {
+            Set<Long> excluded = new HashSet<>(absentToday);
+            excluded.addAll(reducedToday);
+            absentEmployeeIds = excluded;
+        } else {
+            absentEmployeeIds = absentToday;
+        }
 
         // --- Same-slot-all-week: if a slot owner was recorded from a prior day, use them first ---
         Long ownerId = slotOwnerForWeek.get(slotIndex);

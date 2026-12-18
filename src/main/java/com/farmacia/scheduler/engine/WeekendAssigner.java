@@ -22,6 +22,27 @@ public class WeekendAssigner {
             List<ValidationMessage> messages,
             Map<Long, LocalDate> effectiveLastWeekendWorked,
             Map<Long, Boolean> lastWeekendWasPairA) {
+        return assignWeekend(saturday, sunday, employees, holidays, absentEmployeeIdsSat, absentEmployeeIdsSun,
+                accumulator, messages, effectiveLastWeekendWorked, lastWeekendWasPairA, Set.of());
+    }
+
+    /**
+     * @param alwaysPairA employees who always work pair A (Sat morning + Sun afternoon) instead of
+     *                    alternating — reduced-hours workers (decision 038). When one is a
+     *                    pharmacist, the other pharmacist goes to pair B so both pairs keep one.
+     */
+    public List<DayPlan> assignWeekend(
+            LocalDate saturday,
+            LocalDate sunday,
+            List<Employee> employees,
+            Set<LocalDate> holidays,
+            Set<Long> absentEmployeeIdsSat,
+            Set<Long> absentEmployeeIdsSun,
+            WeekAccumulator accumulator,
+            List<ValidationMessage> messages,
+            Map<Long, LocalDate> effectiveLastWeekendWorked,
+            Map<Long, Boolean> lastWeekendWasPairA,
+            Set<Long> alwaysPairA) {
 
         boolean satIsHoliday = holidays.contains(saturday);
 
@@ -47,7 +68,7 @@ public class WeekendAssigner {
 
         if (picked.size() >= 2) {
             // Split into two pairs, each with at least 1 F
-            List<List<Employee>> pairs = formPairs(picked, lastWeekendWasPairA);
+            List<List<Employee>> pairs = formPairs(picked, lastWeekendWasPairA, alwaysPairA);
             assignPairToWeekend(pairs.get(0), satPlan, sunPlan, satIsHoliday, true, accumulator);
             if (pairs.size() > 1) {
                 assignPairToWeekend(pairs.get(1), satPlan, sunPlan, satIsHoliday, false, accumulator);
@@ -78,7 +99,7 @@ public class WeekendAssigner {
 
         if (picked.size() >= 2) {
             // Mid-week holidays don't cross-link Sat/Sun, so there's no A<->B to alternate.
-            List<List<Employee>> pairs = formPairs(picked, Map.of());
+            List<List<Employee>> pairs = formPairs(picked, Map.of(), Set.of());
             assignHolidayPair(pairs.get(0), plan, true, accumulator);
             if (pairs.size() > 1) {
                 assignHolidayPair(pairs.get(1), plan, false, accumulator);
@@ -129,21 +150,28 @@ public class WeekendAssigner {
         return picked;
     }
 
-    private List<List<Employee>> formPairs(List<Employee> picked, Map<Long, Boolean> lastWeekendWasPairA) {
+    private List<List<Employee>> formPairs(List<Employee> picked, Map<Long, Boolean> lastWeekendWasPairA,
+                                           Set<Long> alwaysPairA) {
         List<Employee> pairA = new ArrayList<>();
         List<Employee> pairB = new ArrayList<>();
 
         // One F anchors each pair (guarantees a pharmacist on both shifts). Honor the
-        // two anchors' A<->B flip when they want opposite sides; otherwise split arbitrarily.
-        List<Employee> fs = picked.stream().filter(emp -> emp.getRole() == Role.F).toList();
+        // two anchors' preferred sides when they differ; otherwise split arbitrarily. A fixed
+        // pair-A pharmacist is chosen as an anchor first, so the other F lands in pair B.
+        List<Employee> fs = picked.stream()
+                .filter(emp -> emp.getRole() == Role.F)
+                .sorted(Comparator.comparing((Employee emp) -> !alwaysPairA.contains(emp.getId())))
+                .toList();
         Employee fa = fs.isEmpty() ? null : fs.get(0);
         Employee fb = fs.size() >= 2 ? fs.get(1) : null;
 
         Set<Long> anchored = new HashSet<>();
         if (fa != null && fb != null) {
-            if (wantsPairA(fa, lastWeekendWasPairA) && !wantsPairA(fb, lastWeekendWasPairA)) {
+            boolean aWantsA = wantsPairA(fa, lastWeekendWasPairA, alwaysPairA);
+            boolean bWantsA = wantsPairA(fb, lastWeekendWasPairA, alwaysPairA);
+            if (aWantsA && !bWantsA) {
                 pairA.add(fa); pairB.add(fb);
-            } else if (!wantsPairA(fa, lastWeekendWasPairA) && wantsPairA(fb, lastWeekendWasPairA)) {
+            } else if (!aWantsA && bWantsA) {
                 pairA.add(fb); pairB.add(fa);
             } else {
                 pairA.add(fa); pairB.add(fb);
@@ -155,10 +183,14 @@ public class WeekendAssigner {
             anchored.add(fa.getId());
         }
 
-        // Distribute the remaining workers, honoring each one's flip where the pair has room.
-        for (Employee emp : picked) {
-            if (anchored.contains(emp.getId())) continue;
-            boolean wantA = wantsPairA(emp, lastWeekendWasPairA);
+        // Distribute the remaining workers, honoring each one's side where the pair has room.
+        // Fixed pair-A workers go first so they get pair A's free place.
+        List<Employee> rest = picked.stream()
+                .filter(emp -> !anchored.contains(emp.getId()))
+                .sorted(Comparator.comparing((Employee emp) -> !alwaysPairA.contains(emp.getId())))
+                .toList();
+        for (Employee emp : rest) {
+            boolean wantA = wantsPairA(emp, lastWeekendWasPairA, alwaysPairA);
             if (wantA && pairA.size() < 2) pairA.add(emp);
             else if (!wantA && pairB.size() < 2) pairB.add(emp);
             else if (pairA.size() < 2) pairA.add(emp);
@@ -171,8 +203,12 @@ public class WeekendAssigner {
         return pairs;
     }
 
-    /** Each worker flips: opposite of last weekend's side. No history defaults to Pair A. */
-    private boolean wantsPairA(Employee emp, Map<Long, Boolean> lastWeekendWasPairA) {
+    /**
+     * Each worker flips: opposite of last weekend's side. No history defaults to Pair A.
+     * Fixed pair-A workers (reduced hours, decision 038) always want A.
+     */
+    private boolean wantsPairA(Employee emp, Map<Long, Boolean> lastWeekendWasPairA, Set<Long> alwaysPairA) {
+        if (alwaysPairA.contains(emp.getId())) return true;
         return !lastWeekendWasPairA.getOrDefault(emp.getId(), false);
     }
 

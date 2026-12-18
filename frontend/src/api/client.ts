@@ -3,6 +3,10 @@ import type {
   WeekResponse,
   WeekWriteRequest,
   EmployeeDetailDto,
+  WorkingHoursResponse,
+  WorkingHoursRequest,
+  FixedScheduleResponse,
+  FixedScheduleRequest,
   AbsenceResponse,
   AbsenceRequest,
   HolidayResponse,
@@ -67,6 +71,30 @@ export const employeeApi = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+
+  listWorkingHours: (id: number) =>
+    request<WorkingHoursResponse[]>(`/api/employees/${id}/working-hours`),
+
+  addWorkingHours: (id: number, body: WorkingHoursRequest) =>
+    request<WorkingHoursResponse>(`/api/employees/${id}/working-hours`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  deleteWorkingHours: (id: number, periodId: number) =>
+    request<void>(`/api/employees/${id}/working-hours/${periodId}`, { method: 'DELETE' }),
+
+  listFixedSchedule: (id: number) =>
+    request<FixedScheduleResponse[]>(`/api/employees/${id}/fixed-schedule`),
+
+  addFixedSchedule: (id: number, body: FixedScheduleRequest) =>
+    request<FixedScheduleResponse>(`/api/employees/${id}/fixed-schedule`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  deleteFixedSchedule: (id: number, periodId: number) =>
+    request<void>(`/api/employees/${id}/fixed-schedule/${periodId}`, { method: 'DELETE' }),
 }
 
 // --- Absences ---

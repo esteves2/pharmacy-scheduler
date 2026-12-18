@@ -7,20 +7,32 @@ import java.util.*;
 
 public class ShiftTrimmer {
 
-    private static final double WEEKLY_HOURS_CAP = 40.0;
-
     public void trim(
             List<DayPlan> days,
             WeekAccumulator accumulator,
             List<ValidationMessage> messages,
             Map<Long, String> idToName) {
+        trim(days, accumulator, messages, idToName, Map.of());
+    }
+
+    /**
+     * Removes the safest assignments from anyone over their weekly cap. The cap is the
+     * employee's own weekly target — 40h by default, less for a reduced-hours period
+     * (decision 036).
+     */
+    public void trim(
+            List<DayPlan> days,
+            WeekAccumulator accumulator,
+            List<ValidationMessage> messages,
+            Map<Long, String> idToName,
+            Map<Long, Integer> weeklyTargets) {
 
         boolean changed = true;
         while (changed) {
             changed = false;
 
             List<Long> overTarget = accumulator.getAllWeeklyHours().entrySet().stream()
-                    .filter(entry -> entry.getValue() > WEEKLY_HOURS_CAP)
+                    .filter(entry -> entry.getValue() > ShiftTemplates.targetHours(weeklyTargets, entry.getKey()))
                     .sorted(Map.Entry.<Long, Double>comparingByValue().reversed()
                             .thenComparing(Map.Entry.comparingByKey()))
                     .map(Map.Entry::getKey)
@@ -32,7 +44,8 @@ public class ShiftTrimmer {
 
             for (Long employeeId : overTarget) {
                 double currentHours = accumulator.getWeeklyHours(employeeId);
-                SlotAssignment removed = removeBestCandidate(employeeId, currentHours, days);
+                int cap = ShiftTemplates.targetHours(weeklyTargets, employeeId);
+                SlotAssignment removed = removeBestCandidate(employeeId, currentHours - cap, days);
                 if (removed != null) {
                     accumulator.removeHours(employeeId, removed.hoursWorked());
                     changed = true;
@@ -44,16 +57,15 @@ public class ShiftTrimmer {
             if (!changed) {
                 for (Long employeeId : overTarget) {
                     String name = idToName.getOrDefault(employeeId, "Employee " + employeeId);
+                    int cap = ShiftTemplates.targetHours(weeklyTargets, employeeId);
                     messages.add(ValidationMessage.warning(null, null,
-                            name + " exceeds 40h but cannot be safely trimmed"));
+                            name + " exceeds " + cap + "h but cannot be safely trimmed"));
                 }
             }
         }
     }
 
-    private SlotAssignment removeBestCandidate(long employeeId, double currentHours, List<DayPlan> days) {
-        double excess = currentHours - WEEKLY_HOURS_CAP;
-
+    private SlotAssignment removeBestCandidate(long employeeId, double excess, List<DayPlan> days) {
         List<Candidate> safeCandidates = new ArrayList<>();
         for (DayPlan day : days) {
             for (SlotAssignment slot : day.getAssignments()) {
@@ -67,14 +79,14 @@ public class ShiftTrimmer {
             return null;
         }
 
-        // Prefer the smallest removal that covers the excess (brings employee to ≤40h).
+        // Prefer the smallest removal that covers the excess (brings employee to their cap).
         Optional<Candidate> sufficient = safeCandidates.stream()
                 .filter(c -> c.slot.hoursWorked() >= excess)
                 .min(Comparator.comparingDouble(c -> c.slot.hoursWorked()));
 
         Candidate chosen = sufficient.orElseGet(() ->
                 // Nothing covers the excess alone — take the largest available
-                // to make maximum progress toward 40h.
+                // to make maximum progress toward the cap.
                 safeCandidates.stream()
                         .max(Comparator.comparingDouble(c -> c.slot.hoursWorked()))
                         .orElseThrow()

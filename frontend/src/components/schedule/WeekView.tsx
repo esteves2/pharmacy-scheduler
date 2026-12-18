@@ -244,7 +244,7 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
       if (m.severity === 'ERROR' || m.severity === 'WARNING') issues.push(m.message)
     for (const s of weekData.employeeSummaries) {
       if (s.status === 'OVERTIME')  issues.push(`${s.employee.name}: horas a mais (${s.weeklyHours.toFixed(1)}h)`)
-      if (s.status === 'UNDERTIME') issues.push(`${s.employee.name}: horas a menos (${s.weeklyHours.toFixed(1)}h)`)
+      if (s.status === 'UNDERTIME') issues.push(`${s.employee.name}: horas a menos (${s.weeklyHours.toFixed(1)}h de ${s.targetHours}h)`)
     }
     return issues
   }
@@ -398,6 +398,9 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
                     <th key={s.employee.id} className="border border-gray-200 px-2 py-2 text-center min-w-[100px] bg-gray-100">
                       <div className="text-xs font-semibold text-gray-700">{s.employee.name}</div>
                       <RolePill role={s.employee.role} />
+                      {s.targetHours < 40 && (
+                        <div className="text-[10px] text-indigo-600 mt-0.5" title="Horário reduzido">{s.targetHours}h/sem</div>
+                      )}
                     </th>
                   ))}
                 </tr>

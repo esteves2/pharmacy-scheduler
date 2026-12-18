@@ -15,7 +15,46 @@ export interface EmployeeDetailDto {
   notes: string | null
   birthday: string | null
   holidaysUsed: number
+  /** Editable: saving stores the difference from the computed balance as an adjustment. */
   holidaysRemaining: number
+  /** Today's contracted weekly hours (40 unless a reduced-hours period applies). Read-only. */
+  weeklyHours: number
+  /** Today's fixed weekday shift as 'HH:MM-HH:MM', or null. Read-only (decision 040). */
+  fixedShift: string | null
+}
+
+export interface FixedScheduleResponse {
+  id: number
+  employeeId: number
+  startDate: string
+  endDate: string | null
+  startTime: string
+  endTime: string
+  note: string | null
+}
+
+export interface FixedScheduleRequest {
+  startDate: string
+  endDate: string | null
+  startTime: string
+  endTime: string
+  note: string | null
+}
+
+export interface WorkingHoursResponse {
+  id: number
+  employeeId: number
+  startDate: string
+  endDate: string | null
+  weeklyHours: number
+  note: string | null
+}
+
+export interface WorkingHoursRequest {
+  startDate: string
+  endDate: string | null
+  weeklyHours: number
+  note: string | null
 }
 
 // --- Schedule ---
@@ -47,6 +86,7 @@ export interface EmployeeSummaryResponse {
   weeklyHours: number
   effectiveHours: number
   status: HourStatus
+  targetHours: number
 }
 
 export interface ValidationMessageResponse {

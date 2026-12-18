@@ -63,20 +63,24 @@ Availability is modelled only through absences — there is no status column on 
 
 ### Weekday (Mon–Fri, not a holiday)
 
-| Slot | Time  | Break | Role in the day                              |
-|------|-------|-------|----------------------------------------------|
-| 0    | 08–16 | —     | Morning, essential, F anchor                 |
-| 1    | 08–16 | —     | Morning, essential                           |
-| 2    | 09–17 | —     | Midday                                       |
-| 3    | 10–18 | —     | Midday                                       |
-| 4    | 14–22 | —     | Evening, essential, F anchor                 |
-| 5    | 14–22 | —     | Evening, essential                           |
-| 6    | 10–19 | 14–15 | Covers the 18–19 shoulder (decision 018)     |
-| 7    | 09–18 | 13–14 | Overflow, last to fill                       |
+Every weekday has two 08–16 openers and two 14–22 closers (the F anchors). Everyone else
+on a full-length day works the midday band, and its layout depends on how many of them are in
+that day (decision 039). The real schedules only use lunch-break shifts when the day is short:
+87 of 88 six-person days had them, 10 of 127 days with seven or more.
 
-Slots 0–5 are essential; "could not fill" warnings fire only for those. Any worker still
-idle after all slots gets an extra midday shift (09–17 / 11–19 / 10–18), capped at 40h
-— this makes generation work at any headcount (decisions 017, 020).
+| Midday people | Shifts |
+|---|---|
+| 1 | 10–19 (break 14–15) |
+| 2 | 09–18 (break 13–14), 10–19 (break 14–15) |
+| 2, someone on reduced hours in | 10–18, 11–19 (the reduced worker covers 09–15) |
+| 3 | 09–17, 10–18, 11–19 |
+| more | extras in turn: 12–20, 09–17, 11–19, 10–18, capped at each person's target |
+
+Break shifts keep a third person in for 18–19 on short days; with three or more midday people
+the straight 11–19 does that. Reduced-hours workers always start at 09:00. A fixed-schedule
+worker keeps their own shift and replaces the closest midday shift (decision 040). Only the
+four anchors raise "could not fill" warnings; overstaffing extras make generation work at any
+headcount (decisions 017, 020).
 
 ### Saturday
 
@@ -157,7 +161,8 @@ holiday (decision 024). Replan computes folgas too (decision 025).
 
 ### Weekday fill
 
-For each weekday, slots are filled in order. Candidates are sorted by recent hours
+For each weekday, the layout above is filled in order: openers, the 09:00/10:00 midday
+slots, closers, the 11:00 midday slot, then extras. Candidates are sorted by recent hours
 (4-week lookback) and then this week's hours, so cross-week fairness is a tiebreaker,
 not a constraint. A non-weekend pharmacist is preferred for the morning and evening F
 anchors (decision 016) so coverage stays stable on weekend workers' folga days. Each
@@ -183,15 +188,48 @@ For mid-week changes such as a sick day:
 
 | Type      | Meaning                                |
 |-----------|----------------------------------------|
-| FERIAS    | Vacation; counts against the 22-day balance (calendar days, decision 022) |
+| FERIAS    | Vacation; counts against the 22-day balance in working days — Mon–Fri, excluding public holidays (art. 238 CT, decision 037) |
 | SICK      | Sick leave; usually followed by a replan |
 | FOLGA     | Day off                                 |
 | MATERNITY | Long-duration leave                     |
 | BIRTHDAY  | The birthday day off                    |
+| TRAINING  | Formação; never touches the vacation balance, credited as worked time (decision 034) |
 | OTHER     | Anything else                           |
 
 Every type makes the employee unavailable for the overlapping dates. Vacation
-entitlement is 22 days a year plus the birthday.
+entitlement is 22 working days a year plus the birthday. The remaining balance is editable per
+employee and year (e.g. days carried over); the app stores the difference as an adjustment, so
+later férias still count down from it (decision 035).
+
+## Reduced working hours
+
+An employee can have dated periods with fewer weekly hours than 40 (4–40h; any number of people
+at once; no overlaps per person). Sara has one from 2026-10-05 at 30h. For a week touched by a
+period the engine (decision 036):
+
+- spreads what's left of the target after weekend/holiday shifts evenly over the weekdays the
+  person can work, whole hours, max 8 (30h → 6h a day; a 30h weekend week → 6, 6, 5);
+- never gives them the 08:00 opening or 22:00 closing slots; their shift starts at 09:00, no break;
+- caps them at their own target and warns below target − 3; credits absences at target ÷ 5 a day;
+- keeps anyone under 20h/week out of the weekend and holiday rotation;
+- gives everyone else on reduced hours **one weekend in four, always pair A** (Sat morning + Sun
+  afternoon), with Thursday–Friday as that week's folgas and the rest on Mon–Wed — Sara's
+  arrangement from January 2027 (decision 038).
+
+## Fixed weekday schedule
+
+An employee can have dated periods with a fixed shift (4–8h, inside 08:00–22:00), worked Monday
+to Friday. Jéssica has one from 2027-01-04: 10–18, open-ended (decision 040). While a period
+covers a date the engine:
+
+- leaves the person out of weekend and holiday crews, except that they fill into the weekend
+  rotation when the others in that weekend and rested (not on last weekend) are fewer than four
+  people or two pharmacists, so nobody works two weekends running (they then get the usual folgas);
+- gives them exactly that shift on weekdays;
+- if the week then has open hours without a pharmacist, plans it again with them flexible on
+  weekdays for the whole week (still no weekends or holidays) and keeps that version when it
+  has fewer uncovered hours, with an INFO message. January 2027 did the same: with Cristina
+  away, Jéssica closed 14–22 all week.
 
 ## Database
 
@@ -226,11 +264,15 @@ Dates are ISO text, times `HH:MM`. Shift templates are constants in code, not a 
 | V11 | Drop `contract_hours` |
 | V12 | Seed real history: 13 published weeks (ISO 23–35, 1 Jun–30 Aug 2026), 509 shifts, 13 férias ranges, from the Jun–Aug Excel (decision 032) |
 | V13 | Seed real schedules 3 Aug 2026 – 7 Feb 2027 (27 weeks, 1142 shifts), replacing V12's planned August; 2027 weeks as DRAFT; ends Sara's maternity on 2026-10-04 (decision 033) |
+| V14 | Records the training days from the seed as TRAINING absences (decision 034) |
+| V15 | `working_hours` (reduced-hours periods; Sara 30h from 2026-10-05) and `holiday_balance_adjustment` (decisions 035, 036) |
+| V16 | `fixed_schedule` (fixed weekday shift periods; Jéssica 10–18 from 2027-01-04) (decision 040) |
 
 V12 uses `INSERT OR IGNORE`, so it is safe on a database that already holds some of
 those weeks. Holidays for 2028 onward are generated by `HolidayGeneratorService`
-(14 fixed dates + 4 Easter-derived, Computus algorithm) the first time that year is
-opened on the Feriados page.
+(14 fixed dates + 4 Easter-derived, Computus algorithm) automatically, whenever a week of that
+year is generated, regenerated or replanned, the Feriados page opens it, or the vacation balance
+is computed for it.
 
 ## REST API
 
@@ -240,7 +282,11 @@ opened on the Feriados page.
 |--------|----------|---------|
 | GET | `/api/employees` | All employees, with férias used/remaining |
 | GET | `/api/employees/{id}` | One employee |
-| PUT | `/api/employees/{id}` | Update name, role, contacts, notes, birthday |
+| PUT | `/api/employees/{id}` | Update name, role, contacts, notes, birthday, férias remaining |
+| GET / POST | `/api/employees/{id}/working-hours` | Reduced-hours periods |
+| DELETE | `/api/employees/{id}/working-hours/{periodId}` | Remove one |
+| GET / POST | `/api/employees/{id}/fixed-schedule` | Fixed weekday shift periods |
+| DELETE | `/api/employees/{id}/fixed-schedule/{periodId}` | Remove one |
 | GET | `/api/absences?from=&to=` | Absences overlapping a date range |
 | POST / PUT / DELETE | `/api/absences[/{id}]` | Manage absences |
 | GET | `/api/holidays?year=` | Holidays for a year |
@@ -285,7 +331,9 @@ Sidebar with four pages:
 - **Disponibilidade** — absence calendar by month.
 - **Funcionários** — card per employee: name, role, today's status (Disponível or the
   absence type), "<type> a partir de <date>" if an absence starts within 14 days, and
-  férias remaining out of 22. Clicking a card opens the edit panel (decision 029).
+  férias remaining out of 22, plus badges for reduced hours ("30h/sem") and a fixed shift
+  ("10:00–18:00"). Clicking a card opens the edit panel (decision 029), where the férias
+  balance, reduced-hours periods and fixed-schedule periods are edited.
 - **Feriados** — holidays per year, editable.
 
 `index.html` is served with `Cache-Control: no-cache` and the hashed assets as immutable,
@@ -308,18 +356,12 @@ on the build machine.
 
 ## Known gaps and backlog
 
-- Jéssica as manager: weekday gap-filler only and exempt from the undertime flag.
-  Deferred; would add a `scheduling_priority` column (NORMAL / MANAGER).
 - No type for off-counter work days ("feira"); the one instance in the seed data
   (Crisanta, 2026-06-26) is left unlogged.
-- Fixed per-person schedules aren't modelled. Sara works a 30h pattern (9–15 Mon–Fri for three
-  weeks, then a week with Sat/Sun and Thu–Fri off) and gets flagged UNDERTIME every week.
-  Jéssica moves to a fixed 10–18 Mon–Fri from January 2027 (pending approval).
-- The 12–20 shift the pharmacy now uses isn't an engine template.
-- Special opening hours (Dec 24/31 close at 19:00, Jan 1 opens at 9:00) aren't modelled.
+- Weekend capacity: with Jéssica off weekends and Sara on one in four, the other four
+  pharmacists each work every other weekend; one away leaves no slack.
+- Fixed schedule combined with reduced hours for the same person isn't handled.
 - Férias carried over from the previous year count against the current year.
-- Holidays for a new year only exist once someone opens that year on the Feriados page.
-  Generating a 2028 week before that would schedule it with no holidays.
 - Schedule PDF export for the pharmacy wall.
 - Warning when someone is scheduled on a day they have an absence.
 - Validation message order is non-deterministic (cosmetic).

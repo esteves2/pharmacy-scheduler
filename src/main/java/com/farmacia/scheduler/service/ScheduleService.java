@@ -33,6 +33,8 @@ public class ScheduleService {
     private final ShiftAssignmentRepository shiftAssignmentRepository;
     private final HolidayGeneratorService holidayGeneratorService;
     private final ScheduleEngine scheduleEngine;
+    private final WorkingHoursRepository workingHoursRepository;
+    private final FixedScheduleRepository fixedScheduleRepository;
 
     public ScheduleService(
             EmployeeRepository employeeRepository,
@@ -41,7 +43,9 @@ public class ScheduleService {
             ScheduleWeekRepository scheduleWeekRepository,
             ShiftAssignmentRepository shiftAssignmentRepository,
             HolidayGeneratorService holidayGeneratorService,
-            ScheduleEngine scheduleEngine) {
+            ScheduleEngine scheduleEngine,
+            WorkingHoursRepository workingHoursRepository,
+            FixedScheduleRepository fixedScheduleRepository) {
         this.employeeRepository = employeeRepository;
         this.absenceRepository = absenceRepository;
         this.holidayRepository = holidayRepository;
@@ -49,6 +53,46 @@ public class ScheduleService {
         this.shiftAssignmentRepository = shiftAssignmentRepository;
         this.holidayGeneratorService = holidayGeneratorService;
         this.scheduleEngine = scheduleEngine;
+        this.workingHoursRepository = workingHoursRepository;
+        this.fixedScheduleRepository = fixedScheduleRepository;
+    }
+
+    /**
+     * Fixed weekday shifts touching this week (decision 040). If two touch the same week for one
+     * person, the later one wins; the engine still checks each day against the period's dates.
+     */
+    private Map<Long, FixedShift> fixedShifts(LocalDate monday) {
+        LocalDate sunday = monday.plusDays(6);
+        Map<Long, FixedSchedule> latest = new HashMap<>();
+        for (FixedSchedule f : fixedScheduleRepository.findAll()) {
+            boolean touches = !f.getStartDate().isAfter(sunday)
+                    && (f.getEndDate() == null || !f.getEndDate().isBefore(monday));
+            if (!touches) continue;
+            latest.merge(f.getEmployeeId(), f, (a, b) -> a.getStartDate().isAfter(b.getStartDate()) ? a : b);
+        }
+        Map<Long, FixedShift> shifts = new HashMap<>();
+        latest.forEach((id, f) -> shifts.put(id, new FixedShift(f.getStartDate(), f.getEndDate(),
+                LocalTime.parse(f.getStartTime()), LocalTime.parse(f.getEndTime()))));
+        return shifts;
+    }
+
+    /**
+     * Weekly hours for everyone on a reduced-hours period that touches this week (decision 036).
+     * A period that starts or ends mid-week applies to the whole week; if two touch the same
+     * week, the later one wins. Everyone not in the map works the standard 40h.
+     */
+    private Map<Long, Integer> weeklyTargets(LocalDate monday) {
+        LocalDate sunday = monday.plusDays(6);
+        Map<Long, WorkingHours> latest = new HashMap<>();
+        for (WorkingHours w : workingHoursRepository.findAll()) {
+            boolean touches = !w.getStartDate().isAfter(sunday)
+                    && (w.getEndDate() == null || !w.getEndDate().isBefore(monday));
+            if (!touches) continue;
+            latest.merge(w.getEmployeeId(), w, (a, b) -> a.getStartDate().isAfter(b.getStartDate()) ? a : b);
+        }
+        Map<Long, Integer> targets = new HashMap<>();
+        latest.forEach((id, w) -> targets.put(id, w.getWeeklyHours()));
+        return targets;
     }
 
     private static LocalDate isoWeekMonday(int isoYear, int isoWeek) {
@@ -101,7 +145,7 @@ public class ScheduleService {
 
         WeekResult result = scheduleEngine.generate(
                 isoYear, isoWeek, weekStart, employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked);
+                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(weekStart), fixedShifts(weekStart));
 
         ScheduleWeek week = new ScheduleWeek();
         week.setIsoYear(isoYear);
@@ -175,7 +219,8 @@ public class ScheduleService {
         Map<Long, String> idToName = employeeMap.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getName()));
 
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd);
+        Map<Long, Integer> targets = weeklyTargets(weekStart);
+        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd, targets);
 
         Map<LocalDate, DayPlan> plansByDate = new TreeMap<>();
         for (ShiftAssignment sa : assignments) {
@@ -203,7 +248,7 @@ public class ScheduleService {
             }
         }
 
-        new ScheduleValidator().validate(days, accumulator, idToName, absenceCredits);
+        new ScheduleValidator().validate(days, accumulator, idToName, absenceCredits, targets);
         week.setStatus(WeekStatus.PUBLISHED);
         week.setPublishedAt(LocalDateTime.now());
         ScheduleWeek saved = scheduleWeekRepository.save(week);
@@ -255,7 +300,7 @@ public class ScheduleService {
 
         WeekResult result = scheduleEngine.generate(
                 isoYear, isoWeek, monday, employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked);
+                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(monday), fixedShifts(monday));
 
         List<ShiftAssignment> assignments = new ArrayList<>();
         for (DayPlan day : result.getDays()) {
@@ -322,7 +367,7 @@ public class ScheduleService {
         WeekResult result = scheduleEngine.replan(
                 isoYear, isoWeek, monday, replanFrom,
                 employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments);
+                effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments, weeklyTargets(monday), fixedShifts(monday));
 
         // Persist only newly generated assignments (locked ones are already in the DB)
         List<ShiftAssignment> newAssignments = new ArrayList<>();
@@ -372,7 +417,8 @@ public class ScheduleService {
         Map<Long, String> idToName = employeeMap.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getName()));
 
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd);
+        Map<Long, Integer> targets = weeklyTargets(weekStart);
+        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd, targets);
 
         // Rebuild DayPlan + SlotAssignment graph for validation
         Map<LocalDate, DayPlan> plansByDate = new TreeMap<>();
@@ -401,7 +447,8 @@ public class ScheduleService {
             }
         }
 
-        List<ValidationMessage> validationMessages = new ScheduleValidator().validate(days, accumulator, idToName, absenceCredits);
+        List<ValidationMessage> validationMessages =
+                new ScheduleValidator().validate(days, accumulator, idToName, absenceCredits, targets);
 
         // Build DayResponse from ShiftAssignment entities to preserve assignment id
         Map<LocalDate, List<ShiftAssignment>> byDate = assignments.stream()
@@ -434,11 +481,12 @@ public class ScheduleService {
                     double worked = accumulator.getWeeklyHours(emp.getId());
                     double effective = worked + absenceCredits.getOrDefault(emp.getId(), 0.0);
                     EmployeeDto employeeDto = new EmployeeDto(emp.getId(), emp.getName(), emp.getRole().name());
+                    int target = ShiftTemplates.targetHours(targets, emp.getId());
                     String summaryStatus;
-                    if (worked > ShiftTemplates.OVERTIME_THRESHOLD_HOURS) summaryStatus = "OVERTIME";
-                    else if (effective < ShiftTemplates.UNDERTIME_THRESHOLD_HOURS) summaryStatus = "UNDERTIME";
+                    if (worked > target) summaryStatus = "OVERTIME";
+                    else if (effective < ShiftTemplates.undertimeFloor(target)) summaryStatus = "UNDERTIME";
                     else summaryStatus = "OK";
-                    return new EmployeeSummaryResponse(employeeDto, worked, effective, summaryStatus);
+                    return new EmployeeSummaryResponse(employeeDto, worked, effective, summaryStatus, target);
                 })
                 .collect(Collectors.toList());
 
@@ -480,9 +528,11 @@ public class ScheduleService {
         return entity;
     }
 
-    //Used only for UNDERTIME threshold checks - not for scheduling decisions
+    // Used only for UNDERTIME threshold checks - not for scheduling decisions.
+    // Each absent day (except FOLGA) is credited at a fifth of the person's weekly target.
     private static Map<Long, Double> computeAbsenceCredits(
-            List<EmployeeAbsence> absences, LocalDate weekStart, LocalDate weekEnd) {
+            List<EmployeeAbsence> absences, LocalDate weekStart, LocalDate weekEnd,
+            Map<Long, Integer> weeklyTargets) {
         Map<Long, Double> credits = new HashMap<>();
         for (EmployeeAbsence a : absences) {
             if (a.getType() == AbsenceType.FOLGA) continue;
@@ -490,7 +540,8 @@ public class ScheduleService {
             LocalDate to = a.getEndDate().isAfter(weekEnd) ? weekEnd : a.getEndDate();
             if (!from.isAfter(to)) {
                 long days = ChronoUnit.DAYS.between(from, to) + 1;
-                credits.merge(a.getEmployeeId(), days * 8.0, Double::sum);
+                double perDay = ShiftTemplates.targetHours(weeklyTargets, a.getEmployeeId()) / 5.0;
+                credits.merge(a.getEmployeeId(), days * perDay, Double::sum);
             }
         }
         return credits;
