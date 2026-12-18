@@ -31,7 +31,8 @@ SQLite DB: no orphans, FK clean, nobody over 40h.
    - `10-19` and `9-18` with no break written → stored with the template breaks (14–15, 13–14),
      i.e. 8h worked, matching slots 6/7. *Assumption* — 3 cells.
    - `folga`, `feriado`, `Natal`, `0`, `folga em falta form`, `folga formaç` → no row (day off).
-     The training-related folgas lose their reason; no type for it.
+     **Superseded by decision 034:** the training-related cells are now recorded as TRAINING
+     absences by V14.
    - `férias` → FERIAS absence. `férias 26` (Jéssica, 18–19 Jan 2027) → FERIAS with note
      `Férias (saldo 2026)`. **The app counts it against 2027**, not 2026 — it has no carry-over.
    - `ANIVERSÁRIO`, `B-DAY`, `Bday` → BIRTHDAY absence.

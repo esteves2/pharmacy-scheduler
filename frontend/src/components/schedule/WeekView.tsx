@@ -54,6 +54,7 @@ const ABSENCE_STYLES: Record<AbsenceType, { cell: string; label: string; text: s
   FERIAS:    { cell: 'bg-green-50',  label: 'Férias',      text: 'text-green-400' },
   FOLGA:     { cell: 'bg-gray-100',  label: 'Folga',       text: 'text-gray-300'  },
   BIRTHDAY:  { cell: 'bg-yellow-50', label: 'Aniversário', text: 'text-yellow-500'},
+  TRAINING:  { cell: 'bg-indigo-50', label: 'Formação',    text: 'text-indigo-400'},
   OTHER:     { cell: 'bg-orange-50', label: 'Ausência',    text: 'text-orange-400'},
 }
 

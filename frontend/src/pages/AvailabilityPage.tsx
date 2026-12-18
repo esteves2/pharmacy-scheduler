@@ -14,6 +14,7 @@ const ABSENCE_COLORS: Record<AbsenceType, string> = {
   MATERNITY: 'bg-pink-400',
   FOLGA:     'bg-slate-400',
   BIRTHDAY:  'bg-yellow-400',
+  TRAINING:  'bg-indigo-400',
   OTHER:     'bg-orange-400',
 }
 
@@ -23,6 +24,7 @@ const ABSENCE_LABELS: Record<AbsenceType, string> = {
   MATERNITY: 'Maternidade',
   FOLGA:     'Folga',
   BIRTHDAY:  'Aniversário',
+  TRAINING:  'Formação',
   OTHER:     'Outro',
 }
 

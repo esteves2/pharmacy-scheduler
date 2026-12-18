@@ -91,7 +91,7 @@ export interface WeekWriteRequest {
 
 // --- Absences ---
 
-export type AbsenceType = 'FERIAS' | 'SICK' | 'MATERNITY' | 'FOLGA' | 'BIRTHDAY' | 'OTHER'
+export type AbsenceType = 'FERIAS' | 'SICK' | 'MATERNITY' | 'FOLGA' | 'BIRTHDAY' | 'TRAINING' | 'OTHER'
 
 export interface AbsenceResponse {
   id: number

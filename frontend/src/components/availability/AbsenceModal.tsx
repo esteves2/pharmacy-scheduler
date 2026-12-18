@@ -7,6 +7,7 @@ const ABSENCE_TYPES: { value: AbsenceType; label: string }[] = [
   { value: 'MATERNITY', label: 'Maternidade' },
   { value: 'FOLGA',     label: 'Folga' },
   { value: 'BIRTHDAY',  label: 'Aniversário' },
+  { value: 'TRAINING',  label: 'Formação' },
   { value: 'OTHER',     label: 'Outro' },
 ]
 

@@ -181,6 +181,7 @@ const STATUS_STYLES: Record<StatusKey, { label: string; bg: string; text: string
   FOLGA:      { label: 'Folga',       bg: 'bg-slate-100',  text: 'text-slate-600',   dot: 'bg-slate-400'   },
   MATERNITY:  { label: 'Maternidade', bg: 'bg-pink-50',    text: 'text-pink-700',    dot: 'bg-pink-500'    },
   BIRTHDAY:   { label: 'Aniversário', bg: 'bg-amber-50',   text: 'text-amber-700',   dot: 'bg-amber-500'   },
+  TRAINING:   { label: 'Formação',    bg: 'bg-indigo-50',  text: 'text-indigo-700',  dot: 'bg-indigo-500'  },
   OTHER:      { label: 'Ausência',    bg: 'bg-orange-50',  text: 'text-orange-700',  dot: 'bg-orange-500'  },
 }
 
