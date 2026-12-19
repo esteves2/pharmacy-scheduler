@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 
 const links = [
   { to: '/schedule',     label: 'Horários' },
@@ -28,10 +28,11 @@ export default function Layout() {
     <div className="flex flex-col h-screen bg-paper text-ink">
       <header className="shrink-0 bg-white border-b border-rule">
         <div className="flex items-center gap-8 px-6 h-14">
-          <div className="flex items-center gap-2.5">
+          <Link to="/schedule" title="Voltar ao início (Horários)"
+            className="flex items-center gap-2.5 -mx-2 px-2 py-1 rounded-md hover:bg-brand-faint">
             <PharmacyCross className="w-6 h-6 text-brand-light" />
             <span className="text-md font-semibold text-brand-dark tracking-tight">Farmácia Esperança</span>
-          </div>
+          </Link>
           <nav aria-label="Principal" className="flex items-stretch h-full gap-1">
             {links.map(({ to, label }) => (
               <NavLink
