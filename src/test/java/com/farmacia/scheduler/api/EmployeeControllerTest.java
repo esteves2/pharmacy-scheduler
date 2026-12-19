@@ -161,10 +161,12 @@ class EmployeeControllerTest {
 
     @Test
     void weeklyHours_reflectsTheActivePeriod() throws Exception {
-        // Sara has an open-ended 30h period from 2026-10-05 (V15); everyone else is 40h.
+        // Sara has a 30h period from 2026-10-05 to 2027-03-31 (V15, V18); everyone else is 40h.
+        // weeklyHours reads today's date, so the expectation follows the period's end.
+        int saraHours = java.time.LocalDate.now().isAfter(java.time.LocalDate.of(2027, 3, 31)) ? 40 : 30;
         mockMvc.perform(get("/api/employees/6"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.weeklyHours").value(30));
+                .andExpect(jsonPath("$.weeklyHours").value(saraHours));
         mockMvc.perform(get("/api/employees/1"))
                 .andExpect(jsonPath("$.weeklyHours").value(40));
     }
