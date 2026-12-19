@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
-import { employeeApi, absenceApi } from '../api/client'
+import { employeeApi, absenceApi, ApiError } from '../api/client'
 import type { EmployeeDetailDto, AbsenceResponse, AbsenceType, WorkingHoursResponse, FixedScheduleResponse } from '../api/types'
+import { ABSENCE_META } from '../ui/absence'
+import { useEscape } from '../ui/useEscape'
 
 // --- Reduced working hours (decision 036) ---
 
@@ -32,8 +34,9 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
       setStart(''); setEnd(''); setNote('')
       await load(); onChanged()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Erro desconhecido'
-      setError(msg.startsWith('409') ? 'Este período sobrepõe-se a outro já registado.' : msg)
+      setError(e instanceof ApiError && e.status === 409
+        ? 'Este período sobrepõe-se a outro já registado.'
+        : e instanceof Error ? e.message : 'Erro desconhecido')
     } finally {
       setBusy(false)
     }
@@ -49,17 +52,17 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
     }
   }
 
-  const input = 'w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
+  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
   return (
     <section>
-      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Horário reduzido</h3>
-      <p className="text-xs text-gray-400 mb-3">
+      <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-1">Horário reduzido</h3>
+      <p className="text-xs text-ink-soft mb-3">
         Horas semanais abaixo de 40 durante um período (amamentação, part-time…). O gerador distribui
         essas horas pelos dias úteis e não usa a pessoa na abertura nem no fecho.
       </p>
 
       {periods.length === 0 ? (
-        <p className="text-sm text-gray-400 px-1 mb-3">Sem períodos — 40h/semana.</p>
+        <p className="text-sm text-ink-soft px-1 mb-3">Sem períodos — 40h/semana.</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-3">
           {periods.map(p => (
@@ -69,7 +72,7 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
                 <div className="text-xs text-indigo-700">
                   {fmtDate(p.startDate)} → {p.endDate ? fmtDate(p.endDate) : 'sem fim'}
                 </div>
-                {p.note && <div className="text-xs text-gray-500 mt-0.5">{p.note}</div>}
+                {p.note && <div className="text-xs text-ink-soft mt-0.5">{p.note}</div>}
               </div>
               <button type="button" disabled={busy} onClick={() => remove(p.id)}
                 className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50">Remover</button>
@@ -78,21 +81,21 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
         </ul>
       )}
 
-      <div className="grid grid-cols-2 gap-2 bg-gray-50 rounded-lg p-3">
+      <div className="grid grid-cols-2 gap-2 bg-paper rounded-lg p-3">
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Início</label>
+          <label className="block text-xs text-ink-soft mb-1">Início</label>
           <input type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Fim (opcional)</label>
+          <label className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
           <input type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Horas/semana</label>
+          <label className="block text-xs text-ink-soft mb-1">Horas/semana</label>
           <input type="number" min={4} max={40} value={hours} onChange={e => setHours(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Nota</label>
+          <label className="block text-xs text-ink-soft mb-1">Nota</label>
           <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="Amamentação" className={input} />
         </div>
         {error && <p className="col-span-2 text-xs text-red-600">{error}</p>}
@@ -132,8 +135,9 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
       setStart(''); setEnd(''); setNote('')
       await load(); onChanged()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Erro desconhecido'
-      setError(msg.startsWith('409') ? 'Este período sobrepõe-se a outro já registado.' : msg)
+      setError(e instanceof ApiError && e.status === 409
+        ? 'Este período sobrepõe-se a outro já registado.'
+        : e instanceof Error ? e.message : 'Erro desconhecido')
     } finally {
       setBusy(false)
     }
@@ -149,17 +153,17 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
     }
   }
 
-  const input = 'w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
+  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
   return (
     <section>
-      <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1">Horário fixo</h3>
-      <p className="text-xs text-gray-400 mb-3">
+      <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-1">Horário fixo</h3>
+      <p className="text-xs text-ink-soft mb-3">
         O mesmo turno de segunda a sexta, sem fins de semana nem feriados. Se numa semana faltar
         farmacêutica na abertura ou no fecho, o gerador tira a pessoa do horário fixo nessa semana.
       </p>
 
       {periods.length === 0 ? (
-        <p className="text-sm text-gray-400 px-1 mb-3">Sem horário fixo — entra na rotação normal.</p>
+        <p className="text-sm text-ink-soft px-1 mb-3">Sem horário fixo — entra na rotação normal.</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-3">
           {periods.map(p => (
@@ -169,7 +173,7 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
                 <div className="text-xs text-sky-700">
                   {fmtDate(p.startDate)} → {p.endDate ? fmtDate(p.endDate) : 'sem fim'}
                 </div>
-                {p.note && <div className="text-xs text-gray-500 mt-0.5">{p.note}</div>}
+                {p.note && <div className="text-xs text-ink-soft mt-0.5">{p.note}</div>}
               </div>
               <button type="button" disabled={busy} onClick={() => remove(p.id)}
                 className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50">Remover</button>
@@ -178,25 +182,25 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
         </ul>
       )}
 
-      <div className="grid grid-cols-2 gap-2 bg-gray-50 rounded-lg p-3">
+      <div className="grid grid-cols-2 gap-2 bg-paper rounded-lg p-3">
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Início</label>
+          <label className="block text-xs text-ink-soft mb-1">Início</label>
           <input type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Fim (opcional)</label>
+          <label className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
           <input type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Entrada</label>
+          <label className="block text-xs text-ink-soft mb-1">Entrada</label>
           <input type="time" step={1800} value={from} onChange={e => setFrom(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Saída</label>
+          <label className="block text-xs text-ink-soft mb-1">Saída</label>
           <input type="time" step={1800} value={to} onChange={e => setTo(e.target.value)} className={input} />
         </div>
         <div className="col-span-2">
-          <label className="block text-xs text-gray-500 mb-1">Nota</label>
+          <label className="block text-xs text-ink-soft mb-1">Nota</label>
           <input type="text" value={note} onChange={e => setNote(e.target.value)} className={input} />
         </div>
         {error && <p className="col-span-2 text-xs text-red-600">{error}</p>}
@@ -217,6 +221,7 @@ interface SlideOverProps {
 }
 
 function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOverProps) {
+  useEscape(onClose)
   const [name, setName]                   = useState(employee.name)
   const [role, setRole]                   = useState<'F' | 'T'>(employee.role)
   const [phone, setPhone]                 = useState(employee.phone ?? '')
@@ -256,45 +261,45 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
     <>
       <div className="fixed inset-0 bg-black/20 z-40" onClick={onClose} />
       <div className="fixed right-0 top-0 h-full w-96 bg-white shadow-xl z-50 flex flex-col overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 sticky top-0 bg-white">
-          <h2 className="text-base font-semibold text-gray-800">Editar funcionário</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-rule sticky top-0 bg-white">
+          <h2 className="text-base font-semibold text-ink">Editar funcionário</h2>
+          <button onClick={onClose} aria-label="Fechar" className="text-ink-soft hover:text-ink text-xl leading-none w-8 h-8 rounded">×</button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5 px-6 py-6 flex-1">
 
           {/* Identity */}
           <section>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Identificação</h3>
+            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Identificação</h3>
             <div className="flex flex-col gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Nome</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Nome</label>
                 <input
                   type="text"
                   value={name}
                   onChange={e => setName(e.target.value)}
                   required
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Função</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Função</label>
                 <select
                   value={role}
                   onChange={e => setRole(e.target.value as 'F' | 'T')}
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
                 >
                   <option value="F">Farmacêutica (F)</option>
                   <option value="T">Técnica (T)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Data de nascimento</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Data de nascimento</label>
                 <input
                   type="date"
                   value={birthday}
                   onChange={e => setBirthday(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
                 />
               </div>
             </div>
@@ -302,26 +307,26 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Contacts */}
           <section>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Contactos</h3>
+            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Contactos</h3>
             <div className="flex flex-col gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Telemóvel</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Telemóvel</label>
                 <input
                   type="tel"
                   value={phone}
                   onChange={e => setPhone(e.target.value)}
                   placeholder="+351 912 345 678"
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Email</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Email</label>
                 <input
                   type="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="nome@exemplo.pt"
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
                 />
               </div>
             </div>
@@ -329,24 +334,24 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Holiday balance */}
           <section>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Férias</h3>
-            <div className="flex items-center justify-between bg-gray-50 rounded-lg px-4 py-3">
-              <span className="text-sm text-gray-600">Dias usados este ano</span>
-              <span className="text-sm font-semibold text-gray-800">
+            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Férias</h3>
+            <div className="flex items-center justify-between bg-paper rounded-lg px-4 py-3">
+              <span className="text-sm text-ink-soft">Dias usados este ano</span>
+              <span className="text-sm font-semibold text-ink">
                 {employee.holidaysUsed} / 22
               </span>
             </div>
             <div className="flex items-center justify-between px-4 py-2">
-              <label htmlFor="holidays-remaining" className="text-sm text-gray-500">Dias restantes</label>
+              <label htmlFor="holidays-remaining" className="text-sm text-ink-soft">Dias restantes</label>
               <input
                 id="holidays-remaining"
                 type="number"
                 value={remaining}
                 onChange={e => setRemaining(e.target.value)}
-                className={`w-20 border border-gray-300 rounded px-2 py-1 text-sm text-right font-semibold focus:outline-none focus:border-brand ${parseInt(remaining, 10) <= 0 ? 'text-red-600' : 'text-green-700'}`}
+                className={`w-20 border border-rule rounded px-2 py-1 text-sm text-right font-semibold focus:outline-none focus:border-brand ${parseInt(remaining, 10) <= 0 ? 'text-red-600' : 'text-green-700'}`}
               />
             </div>
-            <p className="text-xs text-gray-400 px-4">
+            <p className="text-xs text-ink-soft px-4">
               Pode ajustar à mão (ex.: dias transitados do ano anterior). As férias marcadas depois
               continuam a descontar a partir deste valor.
             </p>
@@ -358,13 +363,13 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Notes */}
           <section>
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Notas</h3>
+            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Notas</h3>
             <textarea
               value={notes}
               onChange={e => setNotes(e.target.value)}
               rows={4}
               placeholder="Contrato termina em Dezembro, prefere manhãs..."
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-brand resize-none"
+              className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand resize-none"
             />
           </section>
 
@@ -383,7 +388,7 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2 rounded hover:bg-gray-50"
+              className="flex-1 border border-rule text-ink text-sm font-medium py-2 rounded hover:bg-paper"
             >
               Cancelar
             </button>
@@ -400,13 +405,10 @@ type StatusKey = 'AVAILABLE' | AbsenceType
 
 const STATUS_STYLES: Record<StatusKey, { label: string; bg: string; text: string; dot: string }> = {
   AVAILABLE:  { label: 'Disponível',  bg: 'bg-emerald-50', text: 'text-emerald-700', dot: 'bg-emerald-500' },
-  FERIAS:     { label: 'Férias',      bg: 'bg-blue-50',    text: 'text-blue-700',    dot: 'bg-blue-500'    },
-  SICK:       { label: 'Doença',      bg: 'bg-red-50',     text: 'text-red-700',     dot: 'bg-red-500'     },
-  FOLGA:      { label: 'Folga',       bg: 'bg-slate-100',  text: 'text-slate-600',   dot: 'bg-slate-400'   },
-  MATERNITY:  { label: 'Maternidade', bg: 'bg-pink-50',    text: 'text-pink-700',    dot: 'bg-pink-500'    },
-  BIRTHDAY:   { label: 'Aniversário', bg: 'bg-amber-50',   text: 'text-amber-700',   dot: 'bg-amber-500'   },
-  TRAINING:   { label: 'Formação',    bg: 'bg-indigo-50',  text: 'text-indigo-700',  dot: 'bg-indigo-500'  },
-  OTHER:      { label: 'Ausência',    bg: 'bg-orange-50',  text: 'text-orange-700',  dot: 'bg-orange-500'  },
+  // Absence types share the app-wide palette (decision 041).
+  ...Object.fromEntries((Object.keys(ABSENCE_META) as AbsenceType[]).map(t =>
+    [t, { label: ABSENCE_META[t].label, bg: ABSENCE_META[t].tint, text: ABSENCE_META[t].text, dot: ABSENCE_META[t].dot }])) as
+    Record<AbsenceType, { label: string; bg: string; text: string; dot: string }>,
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -476,14 +478,14 @@ export default function EmployeesPage() {
 
   return (
     <div className="p-8 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-semibold text-gray-800 mb-6">Funcionários</h1>
+      <h1 className="text-2xl font-semibold text-ink mb-6">Funcionários</h1>
 
       {error && (
         <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>
       )}
 
       {loading ? (
-        <p className="text-sm text-gray-400">A carregar...</p>
+        <p className="text-sm text-ink-soft">A carregar...</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {employees.map(emp => {
@@ -495,10 +497,10 @@ export default function EmployeesPage() {
               <button
                 key={emp.id}
                 onClick={() => setEditing(emp)}
-                className="group text-left bg-white border border-gray-200 rounded-xl p-4 shadow-sm hover:shadow-md hover:border-gray-300 transition-all flex flex-col gap-3"
+                className="group text-left bg-white border border-rule rounded-lg p-4 hover:border-brand/40 hover:border-rule transition-all flex flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-base font-semibold text-gray-800 leading-tight">{emp.name}</span>
+                  <span className="text-base font-semibold text-ink leading-tight">{emp.name}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${emp.role === 'F' ? 'bg-brand-faint text-brand' : 'bg-teal-100 text-teal-700'}`}>
                     {emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}
                   </span>
@@ -508,27 +510,27 @@ export default function EmployeesPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <StatusPill status={status} />
                     {emp.weeklyHours < 40 && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full bg-indigo-50 text-indigo-700"
+                      <span className="text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-ink"
                             title="Horário reduzido">
                         {emp.weeklyHours}h/sem
                       </span>
                     )}
                     {emp.fixedShift && (
-                      <span className="text-xs font-medium px-2 py-1 rounded-full bg-sky-50 text-sky-700"
+                      <span className="text-xs font-medium px-2 py-1 rounded-full bg-gray-100 text-ink"
                             title="Horário fixo, segunda a sexta">
                         {emp.fixedShift.replace('-', '–')}
                       </span>
                     )}
                   </div>
                   {upcomingLabel && (
-                    <span className="text-xs text-gray-400 pl-0.5">{upcomingLabel}</span>
+                    <span className="text-xs text-ink-soft pl-0.5">{upcomingLabel}</span>
                   )}
                 </div>
 
-                <div className="mt-auto pt-3 border-t border-gray-100 flex items-center justify-between">
-                  <span className="text-xs text-gray-500">Férias restantes</span>
-                  <span className={`text-sm font-semibold ${emp.holidaysRemaining <= 0 ? 'text-red-600' : 'text-gray-800'}`}>
-                    {emp.holidaysRemaining}<span className="text-xs font-normal text-gray-400"> / 22</span>
+                <div className="mt-auto pt-3 border-t border-rule flex items-center justify-between">
+                  <span className="text-xs text-ink-soft">Férias restantes</span>
+                  <span className={`text-sm font-semibold ${emp.holidaysRemaining <= 0 ? 'text-red-600' : 'text-ink'}`}>
+                    {emp.holidaysRemaining}<span className="text-xs font-normal text-ink-soft"> / 22</span>
                   </span>
                 </div>
               </button>

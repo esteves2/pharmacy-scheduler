@@ -1,4 +1,8 @@
-import type { WeekSummaryResponse, WeekStatus } from '../../api/types'
+import { useEffect, useState } from 'react'
+import { absenceApi, holidayApi } from '../../api/client'
+import type { AbsenceResponse, HolidayResponse, WeekSummaryResponse, WeekStatus } from '../../api/types'
+import { ABSENCE_META, HOLIDAY_TEXT } from '../../ui/absence'
+import { isoDate, todayIso } from '../../ui/dates'
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -6,41 +10,30 @@ const MONTH_NAMES = [
 ]
 
 const DAY_HEADERS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-
-const TODAY = new Date().toISOString().slice(0, 10)
-
-function statusStyle(status: WeekStatus | null): string {
-  if (status === 'PUBLISHED') return 'border-l-4 border-l-green-400'
-  if (status === 'DRAFT') return 'border-l-4 border-l-yellow-400'
-  return 'border-l-4 border-l-transparent'
-}
+const MAX_NAMES = 3
 
 function StatusBadge({ status }: { status: WeekStatus | null }) {
   if (!status) return (
-    <span className="text-sm text-gray-400 bg-gray-100 px-3 py-1 rounded-full">
-      Não gerada
-    </span>
+    <span className="text-xs text-ink-soft bg-gray-100 px-2.5 py-1 rounded-full font-medium">Não gerada</span>
   )
   if (status === 'DRAFT') return (
-    <span className="text-sm text-yellow-700 bg-yellow-100 px-3 py-1 rounded-full font-medium">
-      Rascunho
-    </span>
+    <span className="text-xs text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full font-medium">Rascunho</span>
   )
   return (
-    <span className="text-sm text-green-700 bg-green-100 px-3 py-1 rounded-full font-medium">
-      Publicada
-    </span>
+    <span className="text-xs text-green-800 bg-green-100 px-2.5 py-1 rounded-full font-medium">Publicada</span>
   )
 }
 
-function daysForWeek(weekStart: string): Date[] {
+function daysForWeek(weekStart: string): string[] {
   const monday = new Date(weekStart + 'T00:00:00')
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday)
     d.setDate(monday.getDate() + i)
-    return d
+    return isoDate(d)
   })
 }
+
+const STATUS_WORD: Record<string, string> = { PUBLISHED: 'publicada', DRAFT: 'rascunho' }
 
 interface Props {
   year: number
@@ -52,77 +45,119 @@ interface Props {
   onWeekClick: (isoYear: number, isoWeek: number) => void
 }
 
+/**
+ * Month overview: one row per week, each day showing its public holiday and who is away, so the
+ * first screen answers "what's coming up" before opening a week (decision 041).
+ */
 export default function MonthView({
   year, month, weekSummaries, loading, error, onMonthChange, onWeekClick,
 }: Props) {
   const prev = () => month === 1 ? onMonthChange(year - 1, 12) : onMonthChange(year, month - 1)
   const next = () => month === 12 ? onMonthChange(year + 1, 1) : onMonthChange(year, month + 1)
 
+  const [holidays, setHolidays] = useState<Record<string, string>>({})
+  const [absences, setAbsences] = useState<AbsenceResponse[]>([])
+  const today = todayIso()
+
+  useEffect(() => {
+    if (weekSummaries.length === 0) return
+    const first = weekSummaries[0].weekStart
+    const lastDays = daysForWeek(weekSummaries[weekSummaries.length - 1].weekStart)
+    const last = lastDays[6]
+    const years = Array.from(new Set([Number(first.slice(0, 4)), Number(last.slice(0, 4))]))
+    Promise.all(years.map(y => holidayApi.list(y)))
+      .then(lists => {
+        const map: Record<string, string> = {}
+        lists.flat().forEach((h: HolidayResponse) => { map[h.date] = h.closed ? `${h.name}, fechada` : h.name })
+        setHolidays(map)
+      })
+      .catch(() => setHolidays({}))
+    absenceApi.list(first, last).then(setAbsences).catch(() => setAbsences([]))
+  }, [weekSummaries])
+
+  const awayOn = (date: string) =>
+    absences.filter(a => a.startDate <= date && date <= a.endDate)
+
   return (
-    <div className="p-6 flex flex-col h-full min-w-[800px]">
-      {/* Month header */}
+    <div className="p-6 flex flex-col h-full min-w-[720px]">
       <div className="flex items-center gap-3 mb-4">
-        <button onClick={prev} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 text-xl">
+        <button onClick={prev} aria-label="Mês anterior"
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-black/5 text-ink-soft text-xl">
           ‹
         </button>
-        <h1 className="text-xl font-semibold w-52 text-center text-gray-800">
+        <h1 className="text-xl font-semibold w-52 text-center text-ink">
           {MONTH_NAMES[month - 1]} {year}
         </h1>
-        <button onClick={next} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 text-xl">
+        <button onClick={next} aria-label="Mês seguinte"
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-black/5 text-ink-soft text-xl">
           ›
         </button>
       </div>
 
       {error && (
-        <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
+        <p role="alert" className="text-sm text-red-700 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
           {error}
         </p>
       )}
 
       {loading ? (
-        <p className="text-sm text-gray-400">A carregar...</p>
+        <p className="text-sm text-ink-soft">A carregar…</p>
       ) : (
-        <div className="flex-1 rounded-xl border border-gray-200 overflow-hidden bg-white shadow-sm flex flex-col">
-          {/* Day headers */}
-          <div className="grid grid-cols-[4px_repeat(7,_minmax(0,_1fr))_128px] border-b border-gray-200 bg-gray-50 shrink-0">
+        <div className="flex-1 rounded-lg border border-rule overflow-hidden bg-white flex flex-col">
+          <div className="grid grid-cols-[44px_repeat(7,_minmax(0,_1fr))_112px] border-b border-rule bg-paper shrink-0">
             <div />
             {DAY_HEADERS.map(d => (
-              <div key={d} className="py-3 text-center text-sm font-semibold text-gray-400 uppercase tracking-widest">
-                {d}
-              </div>
+              <div key={d} className="py-2.5 text-center text-sm font-medium text-ink-soft">{d}</div>
             ))}
             <div />
           </div>
 
-          {/* Week rows — grow to fill remaining height */}
           {weekSummaries.map(w => {
             const days = daysForWeek(w.weekStart)
+            const label = `Semana ${w.isoWeek}, ${STATUS_WORD[w.status ?? ''] ?? 'não gerada'}`
             return (
               <button
                 key={`${w.isoYear}-${w.isoWeek}`}
                 onClick={() => onWeekClick(w.isoYear, w.isoWeek)}
-                className={`flex-1 w-full grid grid-cols-[4px_repeat(7,_minmax(0,_1fr))_128px] items-center border-b border-gray-100 last:border-b-0 hover:bg-brand-faint transition-colors ${statusStyle(w.status)}`}
+                aria-label={`Abrir ${label}`}
+                className="flex-1 min-h-[88px] w-full grid grid-cols-[44px_repeat(7,_minmax(0,_1fr))_112px] items-stretch border-b border-rule last:border-b-0 hover:bg-brand-faint transition-colors text-left"
               >
-                <div />
-                {days.map(d => {
-                  const dateStr = d.toISOString().slice(0, 10)
-                  const inMonth = d.getMonth() + 1 === month
-                  const isToday = dateStr === TODAY
+                <span className="flex items-center justify-center text-xs font-medium text-ink-soft border-r border-rule">
+                  S{w.isoWeek}
+                </span>
+                {days.map(date => {
+                  const inMonth = Number(date.slice(5, 7)) === month
+                  const isToday = date === today
+                  const holiday = holidays[date]
+                  const away = awayOn(date)
                   return (
-                    <div key={dateStr} className="text-center">
-                      <span className={`text-lg w-9 h-9 inline-flex items-center justify-center rounded-full
-                        ${isToday ? 'bg-brand text-white font-semibold' : ''}
-                        ${!isToday && inMonth ? 'text-gray-800' : ''}
-                        ${!isToday && !inMonth ? 'text-gray-300' : ''}
-                      `}>
-                        {d.getDate()}
+                    <span key={date} className={`flex flex-col gap-1 px-2 py-2 min-w-0 ${holiday ? 'bg-orange-50/70' : ''}`}>
+                      <span className={`text-sm w-7 h-7 inline-flex items-center justify-center rounded-full shrink-0
+                        ${isToday ? 'bg-brand text-white font-semibold' : inMonth ? 'text-ink font-medium' : 'text-ink-soft'}`}>
+                        {Number(date.slice(8, 10))}
                       </span>
-                    </div>
+                      {holiday && (
+                        <span className={`text-xs font-medium leading-tight ${HOLIDAY_TEXT} line-clamp-2`} title={holiday}>{holiday}</span>
+                      )}
+                      {inMonth && away.slice(0, MAX_NAMES).map(a => (
+                        <span key={a.id} className="flex items-center gap-1 text-xs text-ink min-w-0"
+                          title={`${a.employee.name}: ${ABSENCE_META[a.type].label}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ABSENCE_META[a.type].dot}`} aria-hidden="true" />
+                          <span className="truncate">{a.employee.name}</span>
+                        </span>
+                      ))}
+                      {inMonth && away.length > MAX_NAMES && (
+                        <span className="text-xs text-ink-soft"
+                          title={away.slice(MAX_NAMES).map(a => a.employee.name).join(', ')}>
+                          +{away.length - MAX_NAMES} fora
+                        </span>
+                      )}
+                    </span>
                   )
                 })}
-                <div className="flex justify-end pr-5">
+                <span className="flex items-center justify-end pr-4">
                   <StatusBadge status={w.status} />
-                </div>
+                </span>
               </button>
             )
           })}

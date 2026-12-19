@@ -1,112 +1,112 @@
 import { useState, useEffect, useCallback } from 'react'
-import { employeeApi, absenceApi } from '../api/client'
+import { employeeApi, absenceApi, holidayApi } from '../api/client'
 import type { EmployeeDetailDto, AbsenceResponse, AbsenceType } from '../api/types'
 import AbsenceModal from '../components/availability/AbsenceModal'
+import { ABSENCE_META, ABSENCE_TYPES, HOLIDAY_TEXT } from '../ui/absence'
+import { isoDate, todayIso } from '../ui/dates'
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ]
-
-const ABSENCE_COLORS: Record<AbsenceType, string> = {
-  FERIAS:    'bg-green-400',
-  SICK:      'bg-red-400',
-  MATERNITY: 'bg-pink-400',
-  FOLGA:     'bg-slate-400',
-  BIRTHDAY:  'bg-yellow-400',
-  TRAINING:  'bg-indigo-400',
-  OTHER:     'bg-orange-400',
-}
-
-const ABSENCE_LABELS: Record<AbsenceType, string> = {
-  FERIAS:    'Férias',
-  SICK:      'Doença',
-  MATERNITY: 'Maternidade',
-  FOLGA:     'Folga',
-  BIRTHDAY:  'Aniversário',
-  TRAINING:  'Formação',
-  OTHER:     'Outro',
-}
-
-const NAME_W = 180
-const TODAY  = new Date().toISOString().slice(0, 10)
+const WEEKDAY_LETTER = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+const WEEKDAY_NAME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+const NAME_W = 140
+/** Narrowest a day column gets; past that the grid scrolls sideways instead of clipping. */
+const DAY_MIN_W = 26
 
 function monthDays(year: number, month: number): string[] {
   const days: string[] = []
   const d = new Date(year, month - 1, 1)
   while (d.getMonth() === month - 1) {
-    days.push(d.toISOString().slice(0, 10))
+    days.push(isoDate(d))
     d.setDate(d.getDate() + 1)
   }
   return days
 }
 
-function isWeekend(dateStr: string) {
-  const dow = new Date(dateStr + 'T00:00:00').getDay()
-  return dow === 0 || dow === 6
+const dow = (dateStr: string) => new Date(dateStr + 'T00:00:00').getDay()
+const isWeekend = (dateStr: string) => dow(dateStr) === 0 || dow(dateStr) === 6
+const clamp = (v: string, min: string, max: string) => (v < min ? min : v > max ? max : v)
+const fmt = (iso: string) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })
+
+/** Adjacent absences of the same type and person are drawn as one bar; each keeps its records. */
+interface Bar { first: AbsenceResponse; parts: AbsenceResponse[]; start: string; end: string }
+
+function mergeAbsences(raw: AbsenceResponse[]): Bar[] {
+  const groups: Record<string, AbsenceResponse[]> = {}
+  for (const a of raw) (groups[`${a.employee.id}|${a.type}`] ??= []).push(a)
+  const bars: Bar[] = []
+  for (const group of Object.values(groups)) {
+    const sorted = [...group].sort((a, b) => a.startDate.localeCompare(b.startDate))
+    let cur: Bar = { first: sorted[0], parts: [sorted[0]], start: sorted[0].startDate, end: sorted[0].endDate }
+    for (const next of sorted.slice(1)) {
+      const after = new Date(cur.end + 'T00:00:00')
+      after.setDate(after.getDate() + 1)
+      if (next.startDate <= isoDate(after)) {
+        cur.parts.push(next)
+        if (next.endDate > cur.end) cur.end = next.endDate
+      } else {
+        bars.push(cur)
+        cur = { first: next, parts: [next], start: next.startDate, end: next.endDate }
+      }
+    }
+    bars.push(cur)
+  }
+  return bars
 }
 
-function clamp(val: string, min: string, max: string) {
-  if (val < min) return min
-  if (val > max) return max
-  return val
-}
+interface BarProps { bar: Bar; days: string[]; onOpen: (absence: AbsenceResponse) => void }
 
-interface BarProps {
-  absence: AbsenceResponse
-  days: string[]
-  onDeleteRequest: (absence: AbsenceResponse) => void
-}
-
-function AbsenceBar({ absence, days, onDeleteRequest }: BarProps) {
-  const first = days[0]
-  const last  = days[days.length - 1]
-
-  const visibleStart = clamp(absence.startDate, first, last)
-  const visibleEnd   = clamp(absence.endDate,   first, last)
-
-  const startIdx = days.indexOf(visibleStart)
-  const endIdx   = days.indexOf(visibleEnd)
+function AbsenceBar({ bar, days, onOpen }: BarProps) {
+  const first = days[0], last = days[days.length - 1]
+  const startIdx = days.indexOf(clamp(bar.start, first, last))
+  const endIdx   = days.indexOf(clamp(bar.end, first, last))
   if (startIdx === -1 || endIdx === -1) return null
-
   const n = days.length
-  const leftPct  = (startIdx / n) * 100
-  const widthPct = ((endIdx - startIdx + 1) / n) * 100
+  const meta = ABSENCE_META[bar.first.type]
+  const range = bar.start === bar.end ? fmt(bar.start) : `${fmt(bar.start)} a ${fmt(bar.end)}`
 
-  const handleClick = (e: React.MouseEvent) => {
+  // A merged bar can hold several records: open the one under the click.
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
-    onDeleteRequest(absence)
+    if (bar.parts.length === 1) { onOpen(bar.first); return }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const span = endIdx - startIdx + 1
+    const date = days[startIdx + Math.min(span - 1, Math.floor(((e.clientX - rect.left) / rect.width) * span))]
+    onOpen(bar.parts.find(p => p.startDate <= date && date <= p.endDate) ?? bar.first)
   }
 
   return (
-    <div
+    <button
+      type="button"
       onClick={handleClick}
-      title={`${ABSENCE_LABELS[absence.type]}${absence.note ? ` — ${absence.note}` : ''}\n${absence.startDate} – ${absence.endDate}`}
-      style={{ left: `calc(${leftPct}% + 3px)`, width: `calc(${widthPct}% - 6px)`, top: '50%', transform: 'translateY(-50%)', height: 34 }}
-      className={`absolute ${ABSENCE_COLORS[absence.type]} rounded-full flex items-center px-3 cursor-pointer hover:brightness-95 transition-all overflow-hidden z-10`}
+      aria-label={`${bar.first.employee.name}: ${meta.label}, ${range}. Editar`}
+      title={`${meta.label}${bar.first.note ? `: ${bar.first.note}` : ''} (${range})`}
+      style={{ left: `calc(${(startIdx / n) * 100}% + 2px)`, width: `calc(${((endIdx - startIdx + 1) / n) * 100}% - 4px)` }}
+      className={`absolute top-1/2 -translate-y-1/2 h-8 ${meta.bar} rounded-md flex items-center px-2 hover:brightness-110 transition-[filter] overflow-hidden z-10`}
     >
-      <span className="text-white text-sm font-medium truncate select-none">
-        {ABSENCE_LABELS[absence.type]}
-      </span>
-    </div>
+      <span className="text-xs font-medium truncate select-none">{meta.label}</span>
+    </button>
   )
 }
 
-interface ModalState {
-  employee: EmployeeDetailDto
-  date: string
-}
+type ModalState =
+  | { kind: 'new'; employee: EmployeeDetailDto | null; date: string }
+  | { kind: 'edit'; absence: AbsenceResponse }
 
 export default function AvailabilityPage() {
-  const today = new Date()
-  const [year, setYear]           = useState(today.getFullYear())
-  const [month, setMonth]         = useState(today.getMonth() + 1)
+  const now = new Date()
+  const [year, setYear]           = useState(now.getFullYear())
+  const [month, setMonth]         = useState(now.getMonth() + 1)
   const [employees, setEmployees] = useState<EmployeeDetailDto[]>([])
   const [absences, setAbsences]   = useState<AbsenceResponse[]>([])
+  const [holidays, setHolidays]   = useState<Record<string, string>>({})
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState<string | null>(null)
   const [modal, setModal]         = useState<ModalState | null>(null)
-  const [deleteConfirm, setDeleteConfirm] = useState<AbsenceResponse | null>(null)
+  const today = todayIso()
 
   const prev = () => month === 1 ? (setYear(y => y - 1), setMonth(12)) : setMonth(m => m - 1)
   const next = () => month === 12 ? (setYear(y => y + 1), setMonth(1)) : setMonth(m => m + 1)
@@ -117,11 +117,16 @@ export default function AvailabilityPage() {
     try {
       const mm   = String(month).padStart(2, '0')
       const last = new Date(year, month, 0).getDate()
-      const from = `${year}-${mm}-01`
-      const to   = `${year}-${mm}-${String(last).padStart(2, '0')}`
-      const [emps, abs] = await Promise.all([employeeApi.list(), absenceApi.list(from, to)])
+      const [emps, abs, hols] = await Promise.all([
+        employeeApi.list(),
+        absenceApi.list(`${year}-${mm}-01`, `${year}-${mm}-${String(last).padStart(2, '0')}`),
+        holidayApi.list(year),
+      ])
       setEmployees(emps)
       setAbsences(abs)
+      const map: Record<string, string> = {}
+      hols.forEach(h => { map[h.date] = h.closed ? `${h.name} (farmácia fechada)` : h.name })
+      setHolidays(map)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro desconhecido')
     } finally {
@@ -131,105 +136,77 @@ export default function AvailabilityPage() {
 
   useEffect(() => { load() }, [load])
 
-  const handleDeleteConfirmed = () => {
-    if (!deleteConfirm) return
-    absenceApi.delete(deleteConfirm.id).then(() => { setDeleteConfirm(null); load() }).catch(e => setError(String(e)))
+  const handleSave = async (employeeId: number, startDate: string, endDate: string, type: AbsenceType, note: string | null) => {
+    const body = { employeeId, startDate, endDate, type, note }
+    if (modal?.kind === 'edit') await absenceApi.update(modal.absence.id, body)
+    else await absenceApi.create(body)
+    setModal(null)
+    load()
   }
 
-  const handleCellClick = (employee: EmployeeDetailDto, date: string) => {
-    setModal({ employee, date })
-  }
-
-  const handleModalConfirm = async (
-    startDate: string, endDate: string, type: AbsenceType, note: string | null
-  ) => {
-    if (!modal) return
-    try {
-      await absenceApi.create({ employeeId: modal.employee.id, startDate, endDate, type, note })
-      setModal(null)
-      load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro desconhecido')
-    }
+  const handleDelete = async () => {
+    if (modal?.kind !== 'edit') return
+    await absenceApi.delete(modal.absence.id)
+    setModal(null)
+    load()
   }
 
   const days = monthDays(year, month)
+  const barsByEmployee: Record<number, Bar[]> = {}
+  for (const bar of mergeAbsences(absences)) (barsByEmployee[bar.first.employee.id] ??= []).push(bar)
 
-  function mergeAbsences(raw: AbsenceResponse[]): AbsenceResponse[] {
-    const groups: Record<string, AbsenceResponse[]> = {}
-    for (const a of raw) {
-      const key = `${a.employee.id}|${a.type}`
-      ;(groups[key] ??= []).push(a)
-    }
-    const merged: AbsenceResponse[] = []
-    for (const group of Object.values(groups)) {
-      const sorted = [...group].sort((a, b) => a.startDate.localeCompare(b.startDate))
-      let current = { ...sorted[0] }
-      for (let i = 1; i < sorted.length; i++) {
-        const next = sorted[i]
-        const endPlus1 = new Date(current.endDate + 'T00:00:00')
-        endPlus1.setDate(endPlus1.getDate() + 1)
-        const endPlus1Str = `${endPlus1.getFullYear()}-${String(endPlus1.getMonth()+1).padStart(2,'0')}-${String(endPlus1.getDate()).padStart(2,'0')}`
-        if (next.startDate <= endPlus1Str) {
-          if (next.endDate > current.endDate) current = { ...current, endDate: next.endDate }
-        } else {
-          merged.push(current)
-          current = { ...next }
-        }
-      }
-      merged.push(current)
-    }
-    return merged
-  }
-
-  const absencesByEmployee: Record<number, AbsenceResponse[]> = {}
-  for (const a of mergeAbsences(absences)) {
-    ;(absencesByEmployee[a.employee.id] ??= []).push(a)
-  }
+  const columnTint = (d: string) => holidays[d] ? 'bg-orange-50' : isWeekend(d) ? 'bg-paper' : ''
 
   return (
-    <div className="p-6 flex flex-col h-full">
-      {/* Header */}
+    <div className="p-6 flex flex-col h-full min-w-[720px]">
       <div className="flex items-center gap-3 mb-4">
-        <button onClick={prev} className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500 text-lg">‹</button>
-        <h1 className="text-lg font-semibold w-44 text-center">{MONTH_NAMES[month - 1]} {year}</h1>
-        <button onClick={next} className="w-8 h-8 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500 text-lg">›</button>
+        <button onClick={prev} aria-label="Mês anterior"
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-black/5 text-ink-soft text-xl">‹</button>
+        <h1 className="text-xl font-semibold w-48 text-center text-ink">{MONTH_NAMES[month - 1]} {year}</h1>
+        <button onClick={next} aria-label="Mês seguinte"
+          className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-black/5 text-ink-soft text-xl">›</button>
+        <button onClick={() => setModal({ kind: 'new', employee: null, date: today })}
+          className="ml-auto px-4 py-2 bg-brand text-white text-sm font-medium rounded-lg hover:bg-brand-dark">
+          Adicionar ausência
+        </button>
       </div>
 
-      {/* Legend */}
-      <div className="flex gap-5 mb-5">
-        {(Object.entries(ABSENCE_LABELS) as [AbsenceType, string][]).map(([type, label]) => (
+      <div className="flex flex-wrap gap-x-5 gap-y-2 mb-4" aria-label="Legenda">
+        {ABSENCE_TYPES.map(type => (
           <div key={type} className="flex items-center gap-2">
-            <div className={`w-3.5 h-3.5 rounded-full ${ABSENCE_COLORS[type]}`} />
-            <span className="text-sm text-gray-500">{label}</span>
+            <span className={`w-3 h-3 rounded ${ABSENCE_META[type].dot}`} aria-hidden="true" />
+            <span className="text-sm text-ink-soft">{ABSENCE_META[type].label}</span>
           </div>
         ))}
+        <div className="flex items-center gap-2">
+          <span className="w-3 h-3 rounded bg-orange-100 border border-orange-300" aria-hidden="true" />
+          <span className="text-sm text-ink-soft">Feriado</span>
+        </div>
       </div>
 
-      {error && <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>}
-      {loading && <p className="text-sm text-gray-400">A carregar...</p>}
+      {error && <p role="alert" className="text-sm text-red-700 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</p>}
+      {loading && <p className="text-sm text-ink-soft">A carregar…</p>}
 
       {!loading && (
-        <div className="flex-1 rounded-lg border border-gray-200 bg-white shadow-sm flex flex-col overflow-hidden">
-          {/* Day header */}
-          <div className="flex border-b border-gray-200 bg-gray-50 shrink-0">
-            <div className="shrink-0 border-r border-gray-200 px-4 py-3 text-sm font-semibold text-gray-400 uppercase tracking-wide"
-              style={{ width: NAME_W }}>
+        <div className="flex-1 rounded-lg border border-rule bg-white overflow-x-auto">
+         <div className="flex flex-col h-full" style={{ minWidth: NAME_W + days.length * DAY_MIN_W }}>
+          <div className="flex border-b border-rule bg-paper shrink-0">
+            <div className="sticky left-0 z-20 bg-paper shrink-0 border-r border-rule px-3 py-3 text-sm font-medium text-ink-soft" style={{ width: NAME_W }}>
               Funcionário
             </div>
             <div className="flex flex-1">
               {days.map(d => {
-                const day = new Date(d + 'T00:00:00')
-                const weekend = isWeekend(d)
-                const isToday = d === TODAY
+                const holiday = holidays[d]
+                const isToday = d === today
                 return (
-                  <div key={d} className={`flex-1 py-3 text-center ${weekend ? 'bg-gray-100' : ''}`}>
-                    <div className={`text-base font-semibold mx-auto w-9 h-9 flex items-center justify-center rounded-full
-                      ${isToday ? 'bg-brand text-white' : weekend ? 'text-gray-300' : 'text-gray-700'}`}>
-                      {day.getDate()}
+                  <div key={d} className={`flex-1 py-2 text-center ${columnTint(d)}`}
+                    title={holiday ? `Feriado: ${holiday}` : WEEKDAY_NAME[dow(d)]}>
+                    <div className={`text-[13px] font-semibold mx-auto w-6 h-6 flex items-center justify-center rounded-full
+                      ${isToday ? 'bg-brand text-white' : holiday ? HOLIDAY_TEXT : isWeekend(d) ? 'text-ink-soft' : 'text-ink'}`}>
+                      {Number(d.slice(8, 10))}
                     </div>
-                    <div className="text-sm font-medium text-gray-300 mt-0.5">
-                      {['D','S','T','Q','Q','S','S'][day.getDay()]}
+                    <div className={`text-xs mt-0.5 ${holiday ? HOLIDAY_TEXT + ' font-semibold' : 'text-ink-soft'}`}>
+                      {holiday ? 'F' : WEEKDAY_LETTER[dow(d)]}
                     </div>
                   </div>
                 )
@@ -237,91 +214,45 @@ export default function AvailabilityPage() {
             </div>
           </div>
 
-          {/* Employee rows */}
           <div className="flex-1 flex flex-col">
-            {employees.map(emp => {
-              const empAbsences = absencesByEmployee[emp.id] ?? []
-              return (
-                <div key={emp.id} className="flex-1 flex border-b border-gray-100 last:border-b-0 min-h-0">
-                  <div className="shrink-0 border-r border-gray-200 px-4 flex flex-col justify-center"
-                    style={{ width: NAME_W }}>
-                    <div className="text-base font-medium text-gray-800">{emp.name}</div>
-                    <div className={`text-sm ${emp.role === 'F' ? 'text-brand-light' : 'text-teal-400'}`}>
-                      {emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}
-                    </div>
-                  </div>
-
-                  <div className="relative flex-1">
-                    <div className="absolute inset-0 flex">
-                      {days.map(d => (
-                        <div
-                          key={d}
-                          className={`flex-1 h-full cursor-pointer hover:bg-brand-faint transition-colors
-                            ${isWeekend(d) ? 'bg-gray-50' : ''}`}
-                          onClick={() => handleCellClick(emp, d)}
-                        />
-                      ))}
-                    </div>
-
-                    {empAbsences.map(absence => (
-                      <AbsenceBar
-                        key={absence.id}
-                        absence={absence}
-                        days={days}
-                        onDeleteRequest={setDeleteConfirm}
-                      />
+            {employees.map(emp => (
+              <div key={emp.id} className="flex-1 flex border-b border-rule last:border-b-0 min-h-[44px]">
+                <div className="sticky left-0 z-20 bg-white shrink-0 border-r border-rule px-3 flex flex-col justify-center" style={{ width: NAME_W }}>
+                  <div className="text-sm font-medium text-ink">{emp.name}</div>
+                  <div className="text-xs text-ink-soft">{emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}</div>
+                </div>
+                <div className="relative flex-1">
+                  <div className="absolute inset-0 flex">
+                    {days.map(d => (
+                      <div key={d}
+                        className={`flex-1 h-full cursor-pointer hover:bg-brand-faint ${columnTint(d)}`}
+                        onClick={() => setModal({ kind: 'new', employee: emp, date: d })}
+                        title={`Nova ausência para ${emp.name} a ${fmt(d)}`} />
                     ))}
                   </div>
+                  {(barsByEmployee[emp.id] ?? []).map(bar => (
+                    <AbsenceBar key={bar.first.id} bar={bar} days={days}
+                      onOpen={absence => setModal({ kind: 'edit', absence })} />
+                  ))}
                 </div>
-              )
-            })}
+              </div>
+            ))}
           </div>
+         </div>
         </div>
       )}
 
       {modal && (
         <AbsenceModal
-          employee={modal.employee}
-          defaultStart={modal.date}
-          defaultEnd={modal.date}
-          onConfirm={handleModalConfirm}
+          employees={employees}
+          employee={modal.kind === 'new' ? modal.employee : null}
+          initial={modal.kind === 'edit' ? modal.absence : null}
+          defaultStart={modal.kind === 'new' ? modal.date : ''}
+          defaultEnd={modal.kind === 'new' ? modal.date : ''}
+          onSave={handleSave}
+          onDelete={modal.kind === 'edit' ? handleDelete : undefined}
           onCancel={() => setModal(null)}
         />
-      )}
-
-      {/* Delete confirmation */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50"
-          onClick={() => setDeleteConfirm(null)}>
-          <div className="bg-white rounded-xl shadow-xl p-6 w-80 flex flex-col gap-4"
-            onClick={e => e.stopPropagation()}>
-            <div>
-              <p className="text-sm font-semibold text-gray-800 mb-1">Remover ausência</p>
-              <p className="text-sm text-gray-500">
-                <span className="font-medium text-gray-700">{deleteConfirm.employee.name}</span>
-                {' · '}
-                <span>{ABSENCE_LABELS[deleteConfirm.type]}</span>
-              </p>
-              <p className="text-xs text-gray-400 mt-1">
-                {deleteConfirm.startDate === deleteConfirm.endDate
-                  ? deleteConfirm.startDate
-                  : `${deleteConfirm.startDate} – ${deleteConfirm.endDate}`}
-              </p>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="px-4 py-1.5 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
-                Cancelar
-              </button>
-              <button
-                onClick={handleDeleteConfirmed}
-                className="px-4 py-1.5 text-sm rounded-lg bg-red-500 text-white hover:bg-red-600">
-                Remover
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   )

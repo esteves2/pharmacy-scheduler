@@ -76,12 +76,33 @@ public class ScheduleEngine {
             Map<Long, LocalDate> lastHolidayWorked,
             Map<Long, Integer> weeklyTargets,
             Map<Long, FixedShift> fixedShifts) {
+        return generate(isoYear, isoWeek, monday, employees, absences, holidays, priorAssignments,
+                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets, fixedShifts, Set.of());
+    }
+
+    /**
+     * @param closedDays holidays (also in {@code holidays}) on which the pharmacy is closed: nobody
+     *                   works, and on a weekday everyone is credited a day's hours. Decision 043.
+     */
+    public WeekResult generate(
+            int isoYear,
+            int isoWeek,
+            LocalDate monday,
+            List<Employee> employees,
+            List<EmployeeAbsence> absences,
+            Set<LocalDate> holidays,
+            List<ShiftAssignment> priorAssignments,
+            Map<Long, LocalDate> effectiveLastWeekendWorked,
+            Map<Long, LocalDate> lastHolidayWorked,
+            Map<Long, Integer> weeklyTargets,
+            Map<Long, FixedShift> fixedShifts,
+            Set<LocalDate> closedDays) {
         WeekResult kept = generateOnce(isoYear, isoWeek, monday, employees, absences, holidays,
                 priorAssignments, effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets,
-                fixedShifts, false);
+                fixedShifts, closedDays, false);
         return withFixedFallback(kept, fixedShifts, employees, () -> generateOnce(isoYear, isoWeek, monday,
                 employees, absences, holidays, priorAssignments, effectiveLastWeekendWorked,
-                lastHolidayWorked, weeklyTargets, fixedShifts, true));
+                lastHolidayWorked, weeklyTargets, fixedShifts, closedDays, true));
     }
 
     private WeekResult generateOnce(
@@ -96,6 +117,7 @@ public class ScheduleEngine {
             Map<Long, LocalDate> lastHolidayWorked,
             Map<Long, Integer> weeklyTargets,
             Map<Long, FixedShift> fixedShifts,
+            Set<LocalDate> closedDays,
             boolean releaseFixed) {
 
         List<Employee> rotationPool = rotationPool(employees, weeklyTargets);
@@ -117,10 +139,10 @@ public class ScheduleEngine {
         Set<Long> absentSat = absentEmployeesOn(absences, saturday);
         Set<Long> absentSun = absentEmployeesOn(absences, sunday);
         Set<Long> reducedIds = reducedHoursWeekendWorkers(employees, weeklyTargets);
-        List<DayPlan> weekendDays = weekendAssigner.assignWeekend(
+        List<DayPlan> weekendDays = closeDays(closedDays, accumulator, weekendAssigner.assignWeekend(
                 saturday, sunday, weekendCandidates(rotationPool, reducedIds, effectiveLastWeekendWorked, saturday, fixedShifts, absentSat, absentSun),
                 holidays, absentSat, absentSun, accumulator, messages,
-                effectiveLastWeekendWorked, lastWeekendPattern, reducedIds);
+                effectiveLastWeekendWorked, lastWeekendPattern, reducedIds));
         noteFixedWeekendCover(weekendDays, fixedShifts, saturday, employees, messages);
 
         // Holidays rotate on their OWN scoreboard, independent of weekends (decision 024):
@@ -144,7 +166,9 @@ public class ScheduleEngine {
         // Phase 1b: Mid-week holidays (Mon-Fri only)
         Map<LocalDate, DayPlan> holidayPlans = new HashMap<>();
         for (LocalDate date = monday; !date.isAfter(monday.plusDays(4)); date = date.plusDays(1)) {
-            if (holidays.contains(date)) {
+            if (closedDays.contains(date)) {
+                holidayPlans.put(date, new DayPlan(date, DayType.CLOSED));
+            } else if (holidays.contains(date)) {
                 Set<Long> absent = absentEmployeesOn(absences, date);
                 DayPlan plan = weekendAssigner.assignHoliday(
                         date, withoutFixed(rotationPool, fixedShifts, date), absent, accumulator, messages, holidayRotation);
@@ -189,7 +213,8 @@ public class ScheduleEngine {
 
         // Phase 4: Validate
         LocalDate weekEnd = monday.plusDays(6);
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, monday, weekEnd, weeklyTargets);
+        Map<Long, Double> absenceCredits = withClosedDayCredits(
+                computeAbsenceCredits(absences, monday, weekEnd, weeklyTargets), employees, closedDays, monday, weekEnd, weeklyTargets);
         List<ValidationMessage> validationMessages =
                 validator.validate(days, accumulator, idToName, absenceCredits, weeklyTargets);
         messages.addAll(validationMessages);
@@ -230,12 +255,27 @@ public class ScheduleEngine {
             List<ShiftAssignment> lockedAssignments,
             Map<Long, Integer> weeklyTargets,
             Map<Long, FixedShift> fixedShifts) {
+        return replan(isoYear, isoWeek, monday, today, employees, absences, holidays, priorAssignments,
+                effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments, weeklyTargets, fixedShifts, Set.of());
+    }
+
+    /** Replan with closed holidays; see {@link #generate} (decision 043). */
+    public WeekResult replan(
+            int isoYear, int isoWeek, LocalDate monday, LocalDate today,
+            List<Employee> employees, List<EmployeeAbsence> absences,
+            Set<LocalDate> holidays, List<ShiftAssignment> priorAssignments,
+            Map<Long, LocalDate> effectiveLastWeekendWorked,
+            Map<Long, LocalDate> lastHolidayWorked,
+            List<ShiftAssignment> lockedAssignments,
+            Map<Long, Integer> weeklyTargets,
+            Map<Long, FixedShift> fixedShifts,
+            Set<LocalDate> closedDays) {
         WeekResult kept = replanOnce(isoYear, isoWeek, monday, today, employees, absences, holidays,
                 priorAssignments, effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments,
-                weeklyTargets, fixedShifts, false);
+                weeklyTargets, fixedShifts, closedDays, false);
         return withFixedFallback(kept, fixedShifts, employees, () -> replanOnce(isoYear, isoWeek, monday, today,
                 employees, absences, holidays, priorAssignments, effectiveLastWeekendWorked,
-                lastHolidayWorked, lockedAssignments, weeklyTargets, fixedShifts, true));
+                lastHolidayWorked, lockedAssignments, weeklyTargets, fixedShifts, closedDays, true));
     }
 
     private WeekResult replanOnce(
@@ -247,6 +287,7 @@ public class ScheduleEngine {
             List<ShiftAssignment> lockedAssignments,
             Map<Long, Integer> weeklyTargets,
             Map<Long, FixedShift> fixedShifts,
+            Set<LocalDate> closedDays,
             boolean releaseFixed) {
 
         List<Employee> rotationPool = rotationPool(employees, weeklyTargets);
@@ -302,10 +343,10 @@ public class ScheduleEngine {
         if (!today.isAfter(saturday)) {
             Set<Long> absentSat = absentEmployeesOn(absences, saturday);
             Set<Long> absentSun = absentEmployeesOn(absences, sunday);
-            List<DayPlan> weekendDays = weekendAssigner.assignWeekend(
+            List<DayPlan> weekendDays = closeDays(closedDays, accumulator, weekendAssigner.assignWeekend(
                     saturday, sunday, weekendCandidates(rotationPool, reducedIds, effectiveLastWeekendWorked, saturday, fixedShifts, absentSat, absentSun),
                     holidays, absentSat, absentSun, accumulator, messages,
-                    effectiveLastWeekendWorked, lastWeekendPattern, reducedIds);
+                    effectiveLastWeekendWorked, lastWeekendPattern, reducedIds));
             noteFixedWeekendCover(weekendDays, fixedShifts, saturday, employees, messages);
             weekendDays.forEach(d -> daysByDate.put(d.getDate(), d));
             weekendDays.stream()
@@ -318,7 +359,8 @@ public class ScheduleEngine {
                     .filter(sa -> sa.getDate().equals(saturday))
                     .forEach(sa -> phase1bRotation.put(sa.getEmployeeId(), saturday));
             Set<Long> absentSun = absentEmployeesOn(absences, sunday);
-            DayPlan sunPlan = weekendAssigner.assignHoliday(
+            DayPlan sunPlan = closedDays.contains(sunday) ? new DayPlan(sunday, DayType.CLOSED)
+                    : weekendAssigner.assignHoliday(
                     sunday, withoutFixed(rotationPool, fixedShifts, sunday), absentSun, accumulator, messages, phase1bRotation);
             daysByDate.put(sunday, sunPlan);
         }
@@ -329,7 +371,9 @@ public class ScheduleEngine {
         Map<Long, LocalDate> holidayRotation = new HashMap<>(lastHolidayWorked);
         LocalDate fillFrom = today.isBefore(monday) ? monday : today;
         for (LocalDate date = fillFrom; !date.isAfter(monday.plusDays(4)); date = date.plusDays(1)) {
-            if (!daysByDate.containsKey(date) && holidays.contains(date)) {
+            if (!daysByDate.containsKey(date) && closedDays.contains(date)) {
+                daysByDate.put(date, new DayPlan(date, DayType.CLOSED));
+            } else if (!daysByDate.containsKey(date) && holidays.contains(date)) {
                 Set<Long> absent = absentEmployeesOn(absences, date);
                 DayPlan plan = weekendAssigner.assignHoliday(
                         date, withoutFixed(rotationPool, fixedShifts, date), absent, accumulator, messages, holidayRotation);
@@ -384,7 +428,8 @@ public class ScheduleEngine {
 
         trimmer.trim(newDays, accumulator, messages, idToName, weeklyTargets);
 
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, monday, sunday, weeklyTargets);
+        Map<Long, Double> absenceCredits = withClosedDayCredits(
+                computeAbsenceCredits(absences, monday, sunday, weeklyTargets), employees, closedDays, monday, sunday, weeklyTargets);
         messages.addAll(validator.validate(allDays, accumulator, idToName, absenceCredits, weeklyTargets));
 
         return new WeekResult(isoYear, isoWeek, allDays, messages, accumulator.getAllWeeklyHours());
@@ -545,6 +590,7 @@ public class ScheduleEngine {
     private static int pharmacistGapHours(WeekResult result) {
         int gaps = 0;
         for (DayPlan day : result.getDays()) {
+            if (day.getDayType() == DayType.CLOSED) continue;
             int close = (day.getDayType() == DayType.SUNDAY || day.getDayType() == DayType.HOLIDAY) ? 20 : 22;
             for (int hour = 8; hour < close; hour++) {
                 if (day.farmaceuticasAtHour(hour) == 0) gaps++;
@@ -593,6 +639,36 @@ public class ScheduleEngine {
             minutes -= java.time.Duration.between(bStart, bEnd).toMinutes();
         }
         return minutes / 60.0;
+    }
+
+    // ---------------------------------------------------------------- closed holidays (decision 043)
+
+    /** Weekend days that are closed holidays lose their crew (and its hours): nobody works. */
+    private static List<DayPlan> closeDays(Set<LocalDate> closedDays, WeekAccumulator accumulator, List<DayPlan> days) {
+        if (closedDays.isEmpty()) return days;
+        List<DayPlan> result = new ArrayList<>();
+        for (DayPlan day : days) {
+            if (!closedDays.contains(day.getDate())) { result.add(day); continue; }
+            day.getAssignments().forEach(a -> accumulator.removeHours(a.getEmployeeId(), a.hoursWorked()));
+            result.add(new DayPlan(day.getDate(), DayType.CLOSED));
+        }
+        return result;
+    }
+
+    /** A closed weekday counts as a paid day for everyone: a fifth of their weekly target. */
+    public static Map<Long, Double> withClosedDayCredits(Map<Long, Double> credits, List<Employee> employees,
+                                                  Set<LocalDate> closedDays, LocalDate from, LocalDate to,
+                                                  Map<Long, Integer> weeklyTargets) {
+        long weekdays = closedDays.stream()
+                .filter(d -> !d.isBefore(from) && !d.isAfter(to))
+                .filter(d -> d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY)
+                .count();
+        if (weekdays == 0) return credits;
+        Map<Long, Double> result = new HashMap<>(credits);
+        for (Employee e : employees) {
+            result.merge(e.getId(), weekdays * ShiftTemplates.targetHours(weeklyTargets, e.getId()) / 5.0, Double::sum);
+        }
+        return result;
     }
 
     /** Each absent day (except FOLGA) is credited at a fifth of the person's weekly target — 8h normally. */

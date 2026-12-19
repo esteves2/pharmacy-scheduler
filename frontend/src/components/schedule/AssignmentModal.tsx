@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AssignmentResponse } from '../../api/types'
+import { useEscape } from '../../ui/useEscape'
 
 interface Props {
   employeeName: string
@@ -24,6 +25,7 @@ export default function AssignmentModal({
   hasPrev, hasNext, onNavPrev, onNavNext,
   onConfirm, onDelete, onCancel,
 }: Props) {
+  useEscape(onCancel)
   const [startTime,  setStartTime]  = useState(existing?.startTime  ?? '09:00')
   const [endTime,    setEndTime]    = useState(existing?.endTime    ?? '17:00')
   const [breakStart, setBreakStart] = useState(existing?.breakStart ?? '')
@@ -59,25 +61,25 @@ export default function AssignmentModal({
         <div className="bg-white rounded-lg shadow-xl w-full max-w-xs">
 
           {/* Header with employee navigation */}
-          <div className="px-4 py-3 border-b border-gray-200 flex items-center gap-2">
+          <div className="px-4 py-3 border-b border-rule flex items-center gap-2">
             <button
               type="button"
               onClick={onNavPrev}
               disabled={!hasPrev}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 text-gray-400 disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
+              className="w-7 h-7 flex items-center justify-center rounded hover:bg-black/5 text-ink-soft disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
               title="Funcionário anterior"
             >‹</button>
 
             <div className="flex-1 min-w-0 text-center">
-              <div className="text-sm font-semibold text-gray-800 truncate">{employeeName}</div>
-              <div className="text-xs text-gray-400 capitalize">{formatDateLabel(date)}</div>
+              <div className="text-sm font-semibold text-ink truncate">{employeeName}</div>
+              <div className="text-xs text-ink-soft capitalize">{formatDateLabel(date)}</div>
             </div>
 
             <button
               type="button"
               onClick={onNavNext}
               disabled={!hasNext}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 text-gray-400 disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
+              className="w-7 h-7 flex items-center justify-center rounded hover:bg-black/5 text-ink-soft disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
               title="Funcionário seguinte"
             >›</button>
           </div>
@@ -87,31 +89,31 @@ export default function AssignmentModal({
             {/* Time fields */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Início</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Início</label>
                 <input
                   type="time" value={startTime} onChange={e => setStartTime(e.target.value)} required
-                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Fim</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Fim</label>
                 <input
                   type="time" value={endTime} onChange={e => setEndTime(e.target.value)} required
-                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Início pausa</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Início pausa</label>
                 <input
                   type="time" value={breakStart} onChange={e => setBreakStart(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Fim pausa</label>
+                <label className="block text-xs font-medium text-ink-soft mb-1">Fim pausa</label>
                 <input
                   type="time" value={breakEnd} onChange={e => setBreakEnd(e.target.value)}
-                  className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
                 />
               </div>
             </div>
@@ -126,7 +128,7 @@ export default function AssignmentModal({
                 Guardar
               </button>
               <button type="button" onClick={onCancel}
-                className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2 rounded hover:bg-gray-50">
+                className="flex-1 border border-rule text-ink text-sm font-medium py-2 rounded hover:bg-paper">
                 Cancelar
               </button>
             </div>

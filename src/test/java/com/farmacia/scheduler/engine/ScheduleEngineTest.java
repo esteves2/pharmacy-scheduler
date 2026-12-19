@@ -427,6 +427,40 @@ class ScheduleEngineTest {
         assertPharmacistEveryOpenHour(r);
     }
 
+    // ---------------------------------------------------------------- closed holidays (decision 043)
+
+    @Test
+    void closedChristmas_onAWeekday_nobodyWorks_andTheDayIsCredited() {
+        LocalDate monday = LocalDate.of(2026, 12, 21);
+        LocalDate christmas = LocalDate.of(2026, 12, 25);
+        WeekResult r = engine.generate(2026, isoWeek(monday), monday, staff(), List.of(),
+                Set.of(christmas), List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(christmas));
+
+        DayPlan day = day(r, christmas);
+        assertEquals(DayType.CLOSED, day.getDayType());
+        assertTrue(day.getAssignments().isEmpty(), "nobody works a closed holiday");
+        assertNoErrors(r);
+        assertPharmacistEveryOpenHour(r);
+        assertNobodyOverForty(r);
+        assertTrue(r.getWarnings().stream().noneMatch(m -> m.getMessage().contains("abaixo")),
+                () -> "the closed day counts as paid, so nobody drops below 37h: " + r.getWarnings().stream()
+                        .map(ValidationMessage::getMessage).toList());
+    }
+
+    @Test
+    void closedChristmas_onASaturday_nobodyWorksSaturday_sundayStillStaffed() {
+        LocalDate monday = LocalDate.of(2027, 12, 20);
+        LocalDate christmas = LocalDate.of(2027, 12, 25);   // a Saturday
+        WeekResult r = engine.generate(2027, isoWeek(monday), monday, staff(), List.of(),
+                Set.of(christmas), List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(christmas));
+
+        assertTrue(day(r, christmas).getAssignments().isEmpty(), "nobody works the closed Saturday");
+        assertEquals(DayType.CLOSED, day(r, christmas).getDayType());
+        assertFalse(day(r, christmas.plusDays(1)).getAssignments().isEmpty(), "Sunday is still staffed");
+        assertPharmacistEveryOpenHour(r);
+        assertNobodyOverForty(r);
+    }
+
     @Test
     void middayBreaks_onlyOnShortDays() {
         // A normal week of nine: folga days have 7 in, the full day 9 - never a lunch break.
@@ -489,6 +523,7 @@ class ScheduleEngineTest {
 
     private void assertPharmacistEveryOpenHour(WeekResult r) {
         for (DayPlan d : r.getDays()) {
+            if (d.getDayType() == DayType.CLOSED) continue;
             int close = (d.getDayType() == DayType.SUNDAY || d.getDayType() == DayType.HOLIDAY) ? 20 : 22;
             for (int h = 8; h < close; h++) {
                 final int hour = h;

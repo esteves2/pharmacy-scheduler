@@ -20,4 +20,8 @@ public class PublicHoliday {
 
     @Column(nullable = false)
     private String name;
+
+    /** Closed all day: nobody works. Otherwise a reduced Sunday-hours crew. Decision 043. */
+    @Column(nullable = false)
+    private boolean closed;
 }

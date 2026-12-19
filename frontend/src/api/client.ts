@@ -13,14 +13,38 @@ import type {
   HolidayRequest,
 } from './types'
 
+/** An HTTP error with the server's message in Portuguese, or a plain fallback by status. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
+const FALLBACK: Record<number, string> = {
+  400: 'Os dados não são válidos. Verifique os campos e tente outra vez.',
+  404: 'Não encontrado. Pode ter sido apagado entretanto; recarregue a página.',
+  409: 'Já existe um registo que entra em conflito com este.',
+  422: 'O horário tem erros que impedem esta ação.',
+  500: 'Erro no servidor. Tente outra vez; se repetir, reinicie a aplicação.',
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
+  let res: Response
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    })
+  } catch {
+    throw new ApiError(0, 'Sem ligação à aplicação. Confirme que a Farmacia Scheduler está aberta.')
+  }
   if (!res.ok) {
-    const body = await res.text()
-    throw new Error(`${res.status} ${res.statusText}: ${body}`)
+    let message = ''
+    try {
+      const body = await res.json()
+      message = typeof body?.message === 'string' ? body.message : ''
+    } catch { /* not JSON */ }
+    throw new ApiError(res.status, message || FALLBACK[res.status] || `Erro ${res.status}.`)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>

@@ -60,10 +60,11 @@ public class HolidayController {
     private PublicHoliday fromRequest(PublicHoliday holiday, HolidayRequest request) {
         holiday.setDate(request.date());
         holiday.setName(request.name());
+        if (request.closed() != null) holiday.setClosed(request.closed());
         return holiday;
     }
 
     private HolidayResponse toResponse(PublicHoliday h) {
-        return new HolidayResponse(h.getId(), h.getDate(), h.getName());
+        return new HolidayResponse(h.getId(), h.getDate(), h.getName(), h.isClosed());
     }
 }

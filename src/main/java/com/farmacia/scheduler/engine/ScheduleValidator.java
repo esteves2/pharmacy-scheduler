@@ -89,6 +89,7 @@ public class ScheduleValidator {
     }
 
     private void validateDay(DayPlan day, List<ValidationMessage> messages) {
+        if (day.getDayType() == DayType.CLOSED) return;   // closed holiday: nobody should work
         int openHour = openHour();
         int closeHour = closeHour(day.getDayType());
 
@@ -104,10 +105,10 @@ public class ScheduleValidator {
             }
             if (headcount < minimum) {
                 messages.add(ValidationMessage.error(day.getDate(), hour,
-                        "Equipa abaixo do mínimo (" + headcount + " < " + minimum + ")"));
+                        "Só " + headcount + " pessoas ao serviço (mínimo " + minimum + ")"));
             } else if (headcount < target) {
                 messages.add(ValidationMessage.info(day.getDate(), hour,
-                        "Equipa abaixo do objectivo (" + headcount + " < " + target + ")"));
+                        "Só " + headcount + " pessoas ao serviço (objetivo " + target + ")"));
             }
         }
     }
@@ -120,6 +121,7 @@ public class ScheduleValidator {
         return switch (dayType) {
             case WEEKDAY, SATURDAY -> 22;
             case SUNDAY, HOLIDAY -> 20;
+            case CLOSED -> 8;
         };
     }
 

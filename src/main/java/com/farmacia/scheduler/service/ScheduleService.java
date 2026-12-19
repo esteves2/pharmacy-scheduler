@@ -61,6 +61,14 @@ public class ScheduleService {
      * Fixed weekday shifts touching this week (decision 040). If two touch the same week for one
      * person, the later one wins; the engine still checks each day against the period's dates.
      */
+    /** Holidays in the range on which the pharmacy is closed (decision 043). */
+    private Set<LocalDate> closedDays(LocalDate from, LocalDate to) {
+        return holidayRepository.findBetween(from, to).stream()
+                .filter(PublicHoliday::isClosed)
+                .map(PublicHoliday::getDate)
+                .collect(Collectors.toSet());
+    }
+
     private Map<Long, FixedShift> fixedShifts(LocalDate monday) {
         LocalDate sunday = monday.plusDays(6);
         Map<Long, FixedSchedule> latest = new HashMap<>();
@@ -145,7 +153,8 @@ public class ScheduleService {
 
         WeekResult result = scheduleEngine.generate(
                 isoYear, isoWeek, weekStart, employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(weekStart), fixedShifts(weekStart));
+                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(weekStart), fixedShifts(weekStart),
+                closedDays(weekStart, weekEnd));
 
         ScheduleWeek week = new ScheduleWeek();
         week.setIsoYear(isoYear);
@@ -220,12 +229,15 @@ public class ScheduleService {
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getName()));
 
         Map<Long, Integer> targets = weeklyTargets(weekStart);
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd, targets);
+        Set<LocalDate> closed = closedDays(weekStart, weekEnd);
+        Map<Long, Double> absenceCredits = ScheduleEngine.withClosedDayCredits(
+                computeAbsenceCredits(absences, weekStart, weekEnd, targets),
+                new ArrayList<>(employeeMap.values()), closed, weekStart, weekEnd, targets);
 
         Map<LocalDate, DayPlan> plansByDate = new TreeMap<>();
         for (ShiftAssignment sa : assignments) {
             LocalDate date = sa.getDate();
-            DayPlan plan = plansByDate.computeIfAbsent(date, d -> new DayPlan(d, dayTypeOf(d, holidays)));
+            DayPlan plan = plansByDate.computeIfAbsent(date, d -> new DayPlan(d, dayTypeOf(d, holidays, closed)));
             Employee emp = employeeMap.get(sa.getEmployeeId());
             SlotAssignment slot = new SlotAssignment(
                     sa.getEmployeeId(),
@@ -300,7 +312,8 @@ public class ScheduleService {
 
         WeekResult result = scheduleEngine.generate(
                 isoYear, isoWeek, monday, employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(monday), fixedShifts(monday));
+                effectiveLastWeekendWorked, lastHolidayWorked, weeklyTargets(monday), fixedShifts(monday),
+                closedDays(monday, monday.plusDays(6)));
 
         List<ShiftAssignment> assignments = new ArrayList<>();
         for (DayPlan day : result.getDays()) {
@@ -367,7 +380,8 @@ public class ScheduleService {
         WeekResult result = scheduleEngine.replan(
                 isoYear, isoWeek, monday, replanFrom,
                 employees, absences, holidays, priorAssignments,
-                effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments, weeklyTargets(monday), fixedShifts(monday));
+                effectiveLastWeekendWorked, lastHolidayWorked, lockedAssignments, weeklyTargets(monday), fixedShifts(monday),
+                closedDays(monday, monday.plusDays(6)));
 
         // Persist only newly generated assignments (locked ones are already in the DB)
         List<ShiftAssignment> newAssignments = new ArrayList<>();
@@ -418,13 +432,16 @@ public class ScheduleService {
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getName()));
 
         Map<Long, Integer> targets = weeklyTargets(weekStart);
-        Map<Long, Double> absenceCredits = computeAbsenceCredits(absences, weekStart, weekEnd, targets);
+        Set<LocalDate> closed = closedDays(weekStart, weekEnd);
+        Map<Long, Double> absenceCredits = ScheduleEngine.withClosedDayCredits(
+                computeAbsenceCredits(absences, weekStart, weekEnd, targets),
+                new ArrayList<>(employeeMap.values()), closed, weekStart, weekEnd, targets);
 
         // Rebuild DayPlan + SlotAssignment graph for validation
         Map<LocalDate, DayPlan> plansByDate = new TreeMap<>();
         for (ShiftAssignment sa : assignments) {
             LocalDate date = sa.getDate();
-            DayPlan plan = plansByDate.computeIfAbsent(date, d -> new DayPlan(d, dayTypeOf(d, holidays)));
+            DayPlan plan = plansByDate.computeIfAbsent(date, d -> new DayPlan(d, dayTypeOf(d, holidays, closed)));
             Employee emp = employeeMap.get(sa.getEmployeeId());
             SlotAssignment slot = new SlotAssignment(
                     sa.getEmployeeId(),
@@ -457,7 +474,7 @@ public class ScheduleService {
         List<DayResponse> dayResponses = byDate.entrySet().stream()
                 .map(entry -> {
                     LocalDate date = entry.getKey();
-                    DayType dayType = dayTypeOf(date, holidays);
+                    DayType dayType = dayTypeOf(date, holidays, closed);
                     List<AssignmentResponse> assignmentResponses = entry.getValue().stream()
                             .map(sa -> {
                                 Employee emp = employeeMap.get(sa.getEmployeeId());
@@ -507,7 +524,8 @@ public class ScheduleService {
         return minutes / 60.0;
     }
 
-    private static DayType dayTypeOf(LocalDate date, Set<LocalDate> holidays) {
+    private static DayType dayTypeOf(LocalDate date, Set<LocalDate> holidays, Set<LocalDate> closed) {
+        if (closed.contains(date)) return DayType.CLOSED;
         if (holidays.contains(date)) return DayType.HOLIDAY;
         return switch (date.getDayOfWeek()) {
             case SATURDAY -> DayType.SATURDAY;

@@ -60,7 +60,7 @@ export interface WorkingHoursRequest {
 // --- Schedule ---
 
 export type WeekStatus = 'DRAFT' | 'PUBLISHED'
-export type DayType = 'WEEKDAY' | 'SATURDAY' | 'SUNDAY' | 'HOLIDAY'
+export type DayType = 'WEEKDAY' | 'SATURDAY' | 'SUNDAY' | 'HOLIDAY' | 'CLOSED'
 export type HourStatus = 'OK' | 'OVERTIME' | 'UNDERTIME'
 export type Severity = 'INFO' | 'WARNING' | 'ERROR'
 
@@ -156,9 +156,12 @@ export interface HolidayResponse {
   id: number
   date: string
   name: string
+  /** Closed all day (nobody works); otherwise a reduced Sunday-hours crew. Decision 043. */
+  closed: boolean
 }
 
 export interface HolidayRequest {
   date: string
   name: string
+  closed: boolean
 }

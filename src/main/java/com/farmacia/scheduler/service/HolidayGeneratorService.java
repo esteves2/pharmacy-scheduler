@@ -31,6 +31,8 @@ public class HolidayGeneratorService {
             PublicHoliday entity = new PublicHoliday();
             entity.setDate(h.date());
             entity.setName(h.name());
+            // Christmas is closed by default (Martim, Dec 2026); editable on the Feriados page.
+            entity.setClosed(h.date().getMonthValue() == 12 && h.date().getDayOfMonth() == 25);
             holidayRepository.save(entity);
         }
     }
