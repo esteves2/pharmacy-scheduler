@@ -20,7 +20,7 @@ function StatusBadge({ status }: { status: WeekStatus | null }) {
     <span className="text-xs text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full font-medium">Rascunho</span>
   )
   return (
-    <span className="text-xs text-green-800 bg-green-100 px-2.5 py-1 rounded-full font-medium">Publicada</span>
+    <span className="text-xs text-brand-dark bg-brand-faint px-2.5 py-1 rounded-full font-medium">Publicada</span>
   )
 }
 

@@ -52,10 +52,10 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
     }
   }
 
-  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
+  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand'
   return (
     <section>
-      <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-1">Horário reduzido</h3>
+      <h3 className="text-sm font-semibold text-ink mb-1">Horário reduzido</h3>
       <p className="text-xs text-ink-soft mb-3">
         Horas semanais abaixo de 40 durante um período (amamentação, part-time…). O gerador distribui
         essas horas pelos dias úteis e não usa a pessoa na abertura nem no fecho.
@@ -75,7 +75,7 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
                 {p.note && <div className="text-xs text-ink-soft mt-0.5">{p.note}</div>}
               </div>
               <button type="button" disabled={busy} onClick={() => remove(p.id)}
-                className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50">Remover</button>
+                className="text-xs text-red-700 hover:underline disabled:opacity-50">Remover</button>
             </li>
           ))}
         </ul>
@@ -83,20 +83,20 @@ function WorkingHoursSection({ employeeId, onChanged }: { employeeId: number; on
 
       <div className="grid grid-cols-2 gap-2 bg-paper rounded-lg p-3">
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Início</label>
-          <input type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
+          <label htmlFor="emp-1" className="block text-xs text-ink-soft mb-1">Início</label>
+          <input id="emp-1" type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
-          <input type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
+          <label htmlFor="emp-2" className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
+          <input id="emp-2" type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Horas/semana</label>
-          <input type="number" min={4} max={40} value={hours} onChange={e => setHours(e.target.value)} className={input} />
+          <label htmlFor="emp-3" className="block text-xs text-ink-soft mb-1">Horas/semana</label>
+          <input id="emp-3" type="number" min={4} max={40} value={hours} onChange={e => setHours(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Nota</label>
-          <input type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="Amamentação" className={input} />
+          <label htmlFor="emp-4" className="block text-xs text-ink-soft mb-1">Nota</label>
+          <input id="emp-4" type="text" value={note} onChange={e => setNote(e.target.value)} placeholder="Amamentação" className={input} />
         </div>
         {error && <p className="col-span-2 text-xs text-red-600">{error}</p>}
         <button type="button" disabled={busy} onClick={add}
@@ -153,10 +153,10 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
     }
   }
 
-  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-brand'
+  const input = 'w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand'
   return (
     <section>
-      <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-1">Horário fixo</h3>
+      <h3 className="text-sm font-semibold text-ink mb-1">Horário fixo</h3>
       <p className="text-xs text-ink-soft mb-3">
         O mesmo turno de segunda a sexta, sem fins de semana nem feriados. Se numa semana faltar
         farmacêutica na abertura ou no fecho, o gerador tira a pessoa do horário fixo nessa semana.
@@ -176,7 +176,7 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
                 {p.note && <div className="text-xs text-ink-soft mt-0.5">{p.note}</div>}
               </div>
               <button type="button" disabled={busy} onClick={() => remove(p.id)}
-                className="text-xs text-red-500 hover:text-red-700 disabled:opacity-50">Remover</button>
+                className="text-xs text-red-700 hover:underline disabled:opacity-50">Remover</button>
             </li>
           ))}
         </ul>
@@ -184,24 +184,24 @@ function FixedScheduleSection({ employeeId, onChanged }: { employeeId: number; o
 
       <div className="grid grid-cols-2 gap-2 bg-paper rounded-lg p-3">
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Início</label>
-          <input type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
+          <label htmlFor="emp-5" className="block text-xs text-ink-soft mb-1">Início</label>
+          <input id="emp-5" type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
-          <input type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
+          <label htmlFor="emp-6" className="block text-xs text-ink-soft mb-1">Fim (opcional)</label>
+          <input id="emp-6" type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Entrada</label>
-          <input type="time" step={1800} value={from} onChange={e => setFrom(e.target.value)} className={input} />
+          <label htmlFor="emp-7" className="block text-xs text-ink-soft mb-1">Entrada</label>
+          <input id="emp-7" type="time" step={1800} value={from} onChange={e => setFrom(e.target.value)} className={input} />
         </div>
         <div>
-          <label className="block text-xs text-ink-soft mb-1">Saída</label>
-          <input type="time" step={1800} value={to} onChange={e => setTo(e.target.value)} className={input} />
+          <label htmlFor="emp-8" className="block text-xs text-ink-soft mb-1">Saída</label>
+          <input id="emp-8" type="time" step={1800} value={to} onChange={e => setTo(e.target.value)} className={input} />
         </div>
         <div className="col-span-2">
-          <label className="block text-xs text-ink-soft mb-1">Nota</label>
-          <input type="text" value={note} onChange={e => setNote(e.target.value)} className={input} />
+          <label htmlFor="emp-9" className="block text-xs text-ink-soft mb-1">Nota</label>
+          <input id="emp-9" type="text" value={note} onChange={e => setNote(e.target.value)} className={input} />
         </div>
         {error && <p className="col-span-2 text-xs text-red-600">{error}</p>}
         <button type="button" disabled={busy} onClick={add}
@@ -259,8 +259,9 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/20 z-40" onClick={onClose} />
-      <div className="fixed right-0 top-0 h-full w-96 bg-white shadow-xl z-50 flex flex-col overflow-y-auto">
+      <div className="fixed inset-0 bg-black/20 z-40" onClick={onClose} aria-hidden="true" />
+      <div role="dialog" aria-modal="true" aria-label={`Editar ${employee.name}`}
+        className="fixed right-0 top-0 h-full w-96 bg-white shadow-xl z-50 flex flex-col overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between px-6 py-4 border-b border-rule sticky top-0 bg-white">
           <h2 className="text-base font-semibold text-ink">Editar funcionário</h2>
           <button onClick={onClose} aria-label="Fechar" className="text-ink-soft hover:text-ink text-xl leading-none w-8 h-8 rounded">×</button>
@@ -270,36 +271,36 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Identity */}
           <section>
-            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Identificação</h3>
+            <h3 className="text-sm font-semibold text-ink mb-3">Identificação</h3>
             <div className="flex flex-col gap-3">
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Nome</label>
-                <input
+                <label htmlFor="emp-10" className="block text-xs font-medium text-ink-soft mb-1">Nome</label>
+                <input id="emp-10"
                   type="text"
                   value={name}
                   onChange={e => setName(e.target.value)}
                   required
-                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Função</label>
-                <select
+                <label htmlFor="emp-11" className="block text-xs font-medium text-ink-soft mb-1">Função</label>
+                <select id="emp-11"
                   value={role}
                   onChange={e => setRole(e.target.value as 'F' | 'T')}
-                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand"
                 >
                   <option value="F">Farmacêutica (F)</option>
                   <option value="T">Técnica (T)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Data de nascimento</label>
-                <input
+                <label htmlFor="emp-12" className="block text-xs font-medium text-ink-soft mb-1">Data de nascimento</label>
+                <input id="emp-12"
                   type="date"
                   value={birthday}
                   onChange={e => setBirthday(e.target.value)}
-                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand"
                 />
               </div>
             </div>
@@ -307,26 +308,30 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Contacts */}
           <section>
-            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Contactos</h3>
+            <h3 className="text-sm font-semibold text-ink mb-3">Contactos</h3>
             <div className="flex flex-col gap-3">
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Telemóvel</label>
-                <input
+                <label htmlFor="emp-13" className="block text-xs font-medium text-ink-soft mb-1">Telemóvel</label>
+                <input id="emp-13"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
                   value={phone}
                   onChange={e => setPhone(e.target.value)}
                   placeholder="+351 912 345 678"
-                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Email</label>
-                <input
+                <label htmlFor="emp-14" className="block text-xs font-medium text-ink-soft mb-1">Email</label>
+                <input id="emp-14"
                   type="email"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="nome@exemplo.pt"
-                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand"
+                  className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand"
                 />
               </div>
             </div>
@@ -334,7 +339,7 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Holiday balance */}
           <section>
-            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Férias</h3>
+            <h3 className="text-sm font-semibold text-ink mb-3">Férias</h3>
             <div className="flex items-center justify-between bg-paper rounded-lg px-4 py-3">
               <span className="text-sm text-ink-soft">Dias usados este ano</span>
               <span className="text-sm font-semibold text-ink">
@@ -348,7 +353,7 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
                 type="number"
                 value={remaining}
                 onChange={e => setRemaining(e.target.value)}
-                className={`w-20 border border-rule rounded px-2 py-1 text-sm text-right font-semibold focus:outline-none focus:border-brand ${parseInt(remaining, 10) <= 0 ? 'text-red-600' : 'text-green-700'}`}
+                className={`w-20 border border-rule rounded px-2 py-1 text-sm text-right font-semibold focus:border-brand ${parseInt(remaining, 10) <= 0 ? 'text-red-700' : 'text-ink'}`}
               />
             </div>
             <p className="text-xs text-ink-soft px-4">
@@ -363,13 +368,14 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
 
           {/* Notes */}
           <section>
-            <h3 className="text-xs font-semibold text-ink-soft uppercase tracking-wide mb-3">Notas</h3>
+            <h3 className="text-sm font-semibold text-ink mb-3">Notas</h3>
             <textarea
+              aria-label="Notas"
               value={notes}
               onChange={e => setNotes(e.target.value)}
               rows={4}
-              placeholder="Contrato termina em Dezembro, prefere manhãs..."
-              className="w-full border border-rule rounded px-3 py-2 text-sm focus:outline-none focus:border-brand resize-none"
+              placeholder="Ex.: contrato termina em dezembro, prefere manhãs…"
+              className="w-full border border-rule rounded px-3 py-2 text-sm focus:border-brand resize-none"
             />
           </section>
 
@@ -383,7 +389,7 @@ function SlideOver({ employee, onSave, onClose, onWorkingHoursChanged }: SlideOv
               disabled={saving}
               className="flex-1 bg-brand text-white text-sm font-medium py-2 rounded hover:bg-brand-dark disabled:opacity-50"
             >
-              {saving ? 'A guardar...' : 'Guardar'}
+              {saving ? 'A guardar…' : 'Guardar'}
             </button>
             <button
               type="button"
@@ -485,7 +491,7 @@ export default function EmployeesPage() {
       )}
 
       {loading ? (
-        <p className="text-sm text-ink-soft">A carregar...</p>
+        <p className="text-sm text-ink-soft">A carregar…</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {employees.map(emp => {
@@ -497,11 +503,11 @@ export default function EmployeesPage() {
               <button
                 key={emp.id}
                 onClick={() => setEditing(emp)}
-                className="group text-left bg-white border border-rule rounded-lg p-4 hover:border-brand/40 hover:border-rule transition-all flex flex-col gap-3"
+                className="group text-left bg-white border border-rule rounded-lg p-4 hover:border-brand/40 transition-colors flex flex-col gap-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-base font-semibold text-ink leading-tight">{emp.name}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${emp.role === 'F' ? 'bg-brand-faint text-brand' : 'bg-teal-100 text-teal-700'}`}>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${emp.role === 'F' ? 'bg-brand-faint text-brand-dark' : 'bg-slate-100 text-slate-700'}`}>
                     {emp.role === 'F' ? 'Farmacêutica' : 'Técnica'}
                   </span>
                 </div>

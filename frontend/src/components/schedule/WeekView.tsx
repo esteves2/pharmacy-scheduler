@@ -215,11 +215,12 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
   const [saveIssues,       setSaveIssues]       = useState<string[] | null>(null)
   const [showDeleteConfirm,  setShowDeleteConfirm]  = useState(false)
   const [showPublishConfirm, setShowPublishConfirm] = useState(false)
+  const [showLeaveConfirm,   setShowLeaveConfirm]   = useState(false)
   // absence map: "${empId}|${date}" -> AbsenceType
   const [absenceMap,    setAbsenceMap]    = useState<Record<string, AbsenceType>>({})
 
   const dates = weekDates(isoYear, isoWeek)
-  useEscape(() => { setSaveIssues(null); setShowDeleteConfirm(false); setShowPublishConfirm(false) })
+  useEscape(() => { setSaveIssues(null); setShowDeleteConfirm(false); setShowPublishConfirm(false); setShowLeaveConfirm(false) })
 
   useEffect(() => {
     if (!weekData) { setLocalMap({}); setIsDirty(false); return }
@@ -230,6 +231,14 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
     setLocalMap(map)
     setIsDirty(false)
   }, [weekData])
+
+  // Warn before closing the window with unsaved edits.
+  useEffect(() => {
+    if (!isDirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [isDirty])
 
   // Closed holidays this week (decision 043): shown as one "Farmácia fechada" row.
   const [closedDays, setClosedDays] = useState<Record<string, string>>({})
@@ -361,7 +370,7 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
   return (
     <div className="px-6 py-5 min-w-0">
       <div className="flex items-center gap-4 mb-6">
-        <button onClick={onBack} className="btn-quiet -ml-3">‹ Mês</button>
+        <button onClick={() => isDirty ? setShowLeaveConfirm(true) : onBack()} className="btn-quiet -ml-3">‹ Mês</button>
         <h1 className="text-xl font-semibold text-ink tracking-tight">{weekTitle}</h1>
         {weekData && <StatusBadge status={weekData.status} />}
         {isDirty && (
@@ -523,9 +532,9 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
 
       {saveIssues && (
         <>
-          <div className="fixed inset-0 bg-black/20 z-40" onClick={() => setSaveIssues(null)} />
+          <div className="fixed inset-0 bg-black/20 z-40" onClick={() => setSaveIssues(null)} aria-hidden="true" />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
+            <div role="dialog" aria-modal="true" aria-label="Guardar com avisos" className="bg-white rounded-lg shadow-xl w-full max-w-sm">
               <div className="px-5 py-4 border-b border-rule">
                 <h3 className="text-sm font-semibold text-ink">Guardar com avisos?</h3>
                 <p className="text-xs text-ink-soft mt-0.5">O horário tem os seguintes problemas:</p>
@@ -557,7 +566,7 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
       {showPublishConfirm && weekData && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50"
           onClick={() => setShowPublishConfirm(false)}>
-          <div className="bg-white rounded-lg shadow-xl p-6 w-80 flex flex-col gap-4"
+          <div role="dialog" aria-modal="true" aria-label="Publicar com erros" className="bg-white rounded-lg shadow-xl p-6 w-80 flex flex-col gap-4"
             onClick={e => e.stopPropagation()}>
             <div>
               <p className="text-sm font-semibold text-ink mb-1">Publicar com erros?</p>
@@ -577,9 +586,26 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
                 Cancelar
               </button>
               <button onClick={() => { setShowPublishConfirm(false); runAction(() => scheduleApi.publish(isoYear, isoWeek)) }}
-                className="px-4 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700">
+                className="btn-primary">
                 Publicar mesmo assim
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showLeaveConfirm && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50"
+          onClick={() => setShowLeaveConfirm(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Alterações por guardar"
+            className="bg-white rounded-lg shadow-xl p-6 w-[26rem] flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+            <div>
+              <p className="text-base font-semibold text-ink mb-1">Sair sem guardar?</p>
+              <p className="text-sm text-ink-soft">As alterações a esta semana perdem-se.</p>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setShowLeaveConfirm(false)} className="btn-secondary">Continuar a editar</button>
+              <button onClick={() => { setShowLeaveConfirm(false); onBack() }} className="btn-danger">Sair sem guardar</button>
             </div>
           </div>
         </div>
@@ -588,7 +614,7 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
       {showDeleteConfirm && weekData && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50"
           onClick={() => setShowDeleteConfirm(false)}>
-          <div className="bg-white rounded-lg shadow-xl p-6 w-80 flex flex-col gap-4"
+          <div role="dialog" aria-modal="true" aria-label="Apagar horário" className="bg-white rounded-lg shadow-xl p-6 w-80 flex flex-col gap-4"
             onClick={e => e.stopPropagation()}>
             <div>
               <p className="text-sm font-semibold text-ink mb-1">
@@ -602,7 +628,7 @@ export default function WeekView({ isoYear, isoWeek, weekData, loading, error, o
                 Cancelar
               </button>
               <button onClick={handleDelete}
-                className="px-4 py-1.5 text-sm rounded-lg bg-red-500 text-white hover:bg-red-600">
+                className="btn-danger">
                 Apagar
               </button>
             </div>

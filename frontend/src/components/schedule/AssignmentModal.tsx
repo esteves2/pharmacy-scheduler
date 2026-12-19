@@ -56,9 +56,9 @@ export default function AssignmentModal({
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/20 z-40" onClick={onCancel} />
+      <div className="fixed inset-0 bg-black/20 z-40" onClick={onCancel} aria-hidden="true" />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-xl w-full max-w-xs">
+        <div role="dialog" aria-modal="true" aria-label={`Turno de ${employeeName}`} className="bg-white rounded-lg shadow-xl w-full max-w-xs">
 
           {/* Header with employee navigation */}
           <div className="px-4 py-3 border-b border-rule flex items-center gap-2">
@@ -68,6 +68,7 @@ export default function AssignmentModal({
               disabled={!hasPrev}
               className="w-7 h-7 flex items-center justify-center rounded hover:bg-black/5 text-ink-soft disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
               title="Funcionário anterior"
+              aria-label="Funcionário anterior"
             >‹</button>
 
             <div className="flex-1 min-w-0 text-center">
@@ -81,6 +82,7 @@ export default function AssignmentModal({
               disabled={!hasNext}
               className="w-7 h-7 flex items-center justify-center rounded hover:bg-black/5 text-ink-soft disabled:opacity-30 disabled:cursor-not-allowed text-base leading-none"
               title="Funcionário seguinte"
+              aria-label="Funcionário seguinte"
             >›</button>
           </div>
 
@@ -89,31 +91,31 @@ export default function AssignmentModal({
             {/* Time fields */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Início</label>
-                <input
+                <label htmlFor="shift-15" className="block text-xs font-medium text-ink-soft mb-1">Início</label>
+                <input id="shift-15"
                   type="time" value={startTime} onChange={e => setStartTime(e.target.value)} required
-                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Fim</label>
-                <input
+                <label htmlFor="shift-16" className="block text-xs font-medium text-ink-soft mb-1">Fim</label>
+                <input id="shift-16"
                   type="time" value={endTime} onChange={e => setEndTime(e.target.value)} required
-                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Início pausa</label>
-                <input
+                <label htmlFor="shift-17" className="block text-xs font-medium text-ink-soft mb-1">Início pausa</label>
+                <input id="shift-17"
                   type="time" value={breakStart} onChange={e => setBreakStart(e.target.value)}
-                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-soft mb-1">Fim pausa</label>
-                <input
+                <label htmlFor="shift-18" className="block text-xs font-medium text-ink-soft mb-1">Fim pausa</label>
+                <input id="shift-18"
                   type="time" value={breakEnd} onChange={e => setBreakEnd(e.target.value)}
-                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-rule rounded px-2 py-1.5 text-sm focus:border-brand"
                 />
               </div>
             </div>
@@ -124,7 +126,7 @@ export default function AssignmentModal({
 
             <div className="flex gap-2">
               <button type="submit"
-                className="flex-1 bg-blue-600 text-white text-sm font-medium py-2 rounded hover:bg-blue-700">
+                className="flex-1 btn-primary">
                 Guardar
               </button>
               <button type="button" onClick={onCancel}
@@ -135,7 +137,7 @@ export default function AssignmentModal({
 
             {existing && (
               <button type="button" onClick={onDelete}
-                className="w-full border border-red-200 text-red-600 text-sm font-medium py-2 rounded hover:bg-red-50">
+                className="w-full btn-danger-quiet border border-red-200">
                 Remover turno
               </button>
             )}

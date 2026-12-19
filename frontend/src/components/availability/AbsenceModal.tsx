@@ -111,7 +111,7 @@ export default function AbsenceModal({ employees, employee, initial, defaultStar
               <p className="text-sm text-ink pt-2">Remover esta ausência? Não pode ser desfeito.</p>
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={handleDelete}
-                  className="flex-1 bg-red-600 text-white text-sm font-medium py-2 rounded hover:bg-red-700 disabled:opacity-50">
+                  className="flex-1 btn-danger">
                   Remover
                 </button>
                 <button type="button" onClick={() => setConfirmDelete(false)}

@@ -37,3 +37,20 @@ web-design-guidelines skills.
 - Férias blue, holiday orange, neutral badges: colour choices are mine.
 - Fixed column order by role then id. If Jéssica prefers the old start-time order, it is one line.
 - The month view shows absences only for days inside the month, to keep the edges quiet.
+
+## Follow-up: Web Interface Guidelines audit (2026-12-19)
+
+Ran the web-design-guidelines skill over `frontend/src`. Fixed:
+- Leaving a week with unsaved edits lost them silently: "‹ Mês" now asks ("Sair sem guardar?"),
+  and closing the window warns too.
+- 19 form fields whose labels weren't linked to the input (reduced-hours, fixed-schedule, employee
+  edit panel, shift editor); the notes box gets an aria-label.
+- `focus:outline-none` on every input hid the global focus ring; removed.
+- Shift editor ‹ › buttons get aria-labels; the shift editor, employee panel and week-view dialogs
+  get role="dialog".
+- Phone/email fields: inputMode, spellCheck off, autocomplete off.
+- Leftover off-palette colours (blue save button, green publish, teal técnica badge) moved to the
+  shared tokens; "..." → "…"; `transition-all` → `transition-colors`.
+
+Left as is: Disponibilidade day cells are mouse-only (the "Adicionar ausência" button is the
+keyboard path); the open week isn't in the URL, so a refresh returns to the month.
