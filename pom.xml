@@ -28,6 +28,11 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<!-- Windows installer (decision 045). Bump installer.version for every .msi that goes to the
+		     pharmacy: Windows only upgrades in place when the version is higher. Never change
+		     installer.upgrade-uuid: it is how Windows recognises a new .msi as the same app. -->
+		<installer.version>1.0.0</installer.version>
+		<installer.upgrade-uuid>a870aecd-5e69-44b4-a0e1-dd47acc65e2b</installer.upgrade-uuid>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -218,7 +223,9 @@
 										<argument>--name</argument>
 										<argument>Farmacia Scheduler</argument>
 										<argument>--app-version</argument>
-										<argument>1.0.0</argument>
+										<argument>${installer.version}</argument>
+										<argument>--win-upgrade-uuid</argument>
+										<argument>${installer.upgrade-uuid}</argument>
 										<argument>--type</argument>
 										<argument>msi</argument>
 										<argument>--dest</argument>

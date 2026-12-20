@@ -1,5 +1,6 @@
 package com.farmacia.scheduler;
 
+import com.farmacia.scheduler.backup.DatabaseBackup;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -19,7 +20,10 @@ import java.util.List;
 public class PharmacySchedulerApplication {
 
 	public static void main(String[] args) {
-		System.setProperty("app.db.path", resolveDbPath());
+		String dbPath = resolveDbPath();
+		// Snapshot the database before Flyway migrates it (decision 045).
+		DatabaseBackup.runBeforeStartup(Paths.get(dbPath));
+		System.setProperty("app.db.path", dbPath);
 		SpringApplication.run(PharmacySchedulerApplication.class, args);
 	}
 
