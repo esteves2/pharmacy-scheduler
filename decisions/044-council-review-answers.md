@@ -44,8 +44,10 @@ Kept as a generated holiday. Jéssica can change it on the Feriados page (open o
 
 ## 4. Sara's reduced hours
 
-The 30h breastfeeding period now ends on 2027-03-31 (V18). Jéssica can extend it on the
-Funcionários page. V18 only updates the seeded row (start 2026-10-05, no end date); if Jéssica
+The 30h breastfeeding period now ends on 2027-03-31 (V18). The Funcionários page can't edit a
+period in place: to change the end date, Jéssica removes the period and adds a new one. (Corrected
+20 Dec 2026 after the council's second session; V18's own comment says "change it" and stays as is,
+since editing an applied migration would break Flyway's checksum.) V18 only updates the seeded row (start 2026-10-05, no end date); if Jéssica
 already edited that period in the UI, V18 leaves her version alone, without a warning.
 `weeklyHours_reflectsTheActivePeriod` read today's date and expected 30h with no
 end, so it would have failed from April 2027; it now expects 40h after the end date.
@@ -59,3 +61,19 @@ Assumptions not run by Martim:
 - Only the opening hours change. 24 and 31 Dec stay working days: weekday crew logic, folgas
   allowed, férias count them as working days, and they don't enter the holiday rotation.
 - The 2026 Excel closed those days at 19:00 with 7 people (rules review §4); 08–20 replaces that.
+
+## Follow-up answers (Martim, 20 Dec 2026, after the council's second session)
+
+- **Which days a folga avoids:** "Folgas should avoid anything that isn't a work day at the time
+  the schedule is set EXCEPT for sick days." So a folga never lands on férias, birthday, maternity,
+  an existing FOLGA, a holiday or a closed day. A SICK day may hold a folga.
+  Assumption not run by Martim: a TRAINING (Formação) day counts as a work day away from the
+  counter, so a folga can't sit on it either (the person isn't free that day).
+- **Starting data at the pharmacy:** the app seeds itself on first launch (V12–V18), as designed.
+  No copy of Martim's database.
+- **Install date:** probably after 1 Jan 2027, so the férias balance by year (DOM-3) becomes a
+  must before install.
+- **Folgas that don't fit in the week:** no automatic carry-over. Martim: usually people take
+  their due folgas around the férias, so the days off run together. When two folgas don't fit,
+  the week still generates and shows a WARNING naming the person and how many folgas fit, so
+  Jéssica can tell them they're taking too many days off that week.
