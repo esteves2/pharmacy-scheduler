@@ -3,6 +3,7 @@ package com.farmacia.scheduler.backup;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -27,6 +28,11 @@ import java.util.stream.Stream;
  * another connection (a second app instance) has the file open, where a raw file copy could
  * catch a half-written page.
  *
+ * <p>The snapshot goes to a {@code .tmp} file first and only gets its final name once it is
+ * complete, so a failed run (disk full, corrupt database) never leaves a broken file that counts
+ * as a backup. Each run records its outcome in {@value #STATUS_FILE}, the one place a failure
+ * shows when the app runs without a console.
+ *
  * <p>Retention: every backup from the last {@value #RETENTION_DAYS} days stays, and the newest
  * {@value #MIN_KEPT} stay whatever their age. Dates come from the file names, not file times.
  */
@@ -34,6 +40,7 @@ public final class DatabaseBackup {
 
     static final int RETENTION_DAYS = 60;
     static final int MIN_KEPT = 10;
+    static final String STATUS_FILE = "last-backup.txt";
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
     private static final Pattern BACKUP_NAME = Pattern.compile("pharmacy-(\\d{8})-(\\d{6})\\.db");
@@ -48,13 +55,28 @@ public final class DatabaseBackup {
 
     /** For {@code main()}: backs up to {@code <data dir>/backups}. Never throws. */
     public static void runBeforeStartup(Path database) {
+        new DatabaseBackup(database, database.resolveSibling("backups")).run(LocalDateTime.now());
+    }
+
+    /**
+     * Runs one backup and records the outcome in {@value #STATUS_FILE}. Never throws: a failed
+     * backup must not stop the pharmacy from opening the schedule.
+     */
+    void run(LocalDateTime now) {
+        String status;
         try {
-            new DatabaseBackup(database, database.resolveSibling("backups"))
-                    .backup(LocalDateTime.now())
-                    .ifPresent(p -> System.out.println("Database backup: " + p));
+            status = backup(now)
+                    .map(p -> "OK " + now + " " + p.getFileName())
+                    .orElse("SKIPPED " + now + " (no database yet, or a backup with this time exists)");
         } catch (Exception e) {
-            // A failed backup must not stop the pharmacy from opening the schedule.
-            System.err.println("Database backup failed, starting anyway: " + e);
+            status = "FAILED " + now + " " + e;
+        }
+        System.out.println("Database backup: " + status);
+        try {
+            Files.createDirectories(backupDir);
+            Files.writeString(backupDir.resolve(STATUS_FILE), status + System.lineSeparator());
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Could not write backup status: " + e);
         }
     }
 
@@ -67,16 +89,32 @@ public final class DatabaseBackup {
             return Optional.empty();
         }
         Files.createDirectories(backupDir);
+        deleteLeftoverTempFiles();
         Path target = backupDir.resolve("pharmacy-" + STAMP.format(now) + ".db");
         if (Files.exists(target)) {
             return Optional.empty();
         }
-        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + database);
-             Statement s = c.createStatement()) {
-            s.execute("VACUUM INTO '" + target.toString().replace("'", "''") + "'");
+        Path temp = backupDir.resolve(target.getFileName() + ".tmp");
+        try {
+            try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + database);
+                 Statement s = c.createStatement()) {
+                s.execute("VACUUM INTO '" + temp.toString().replace("'", "''") + "'");
+            }
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temp);
         }
         prune(now.toLocalDate());
         return Optional.of(target);
+    }
+
+    /** Removes {@code .tmp} files a crashed run (power cut mid-copy) may have left behind. */
+    private void deleteLeftoverTempFiles() throws IOException {
+        try (Stream<Path> files = Files.list(backupDir)) {
+            for (Path p : files.filter(f -> f.getFileName().toString().endsWith(".db.tmp")).toList()) {
+                Files.deleteIfExists(p);
+            }
+        }
     }
 
     /** Deletes backups older than the retention window, always keeping the newest MIN_KEPT. */

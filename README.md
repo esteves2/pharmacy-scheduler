@@ -58,3 +58,7 @@ The database lives at `%APPDATA%\PharmaciaScheduler\pharmacy.db`, for both dev r
 the installed app. On a fresh machine Flyway creates it and runs every migration,
 including `V12` and `V13`, which pre-load the real schedules from June 2026 to February 2027.
 An existing database is kept on reinstall and is never re-seeded.
+
+Every start copies the database to `%APPDATA%\PharmaciaScheduler\backups` first, and
+`backups\last-backup.txt` records whether that worked. To restore one, see
+[docs/RESTORE.md](docs/RESTORE.md).

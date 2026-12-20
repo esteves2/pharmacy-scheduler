@@ -83,6 +83,43 @@ class DatabaseBackupTest {
     }
 
     @Test
+    void run_onACorruptDatabase_leavesNoBackupFileAndRecordsTheFailure() throws Exception {
+        Path db = Files.writeString(dir.resolve("pharmacy.db"), "this is not an SQLite database, just text");
+        Path backups = dir.resolve("backups");
+
+        new DatabaseBackup(db, backups).run(LocalDateTime.of(2026, 12, 20, 9, 30, 0)); // must not throw
+
+        try (Stream<Path> files = Files.list(backups)) {
+            assertThat(files.map(p -> p.getFileName().toString()))
+                    .containsExactly(DatabaseBackup.STATUS_FILE); // no .db, no .db.tmp left behind
+        }
+        assertThat(Files.readString(backups.resolve(DatabaseBackup.STATUS_FILE))).startsWith("FAILED ");
+    }
+
+    @Test
+    void run_recordsSuccessInTheStatusFile() throws Exception {
+        Path db = createDb(dir.resolve("pharmacy.db"), 1);
+        Path backups = dir.resolve("backups");
+
+        new DatabaseBackup(db, backups).run(LocalDateTime.of(2026, 12, 20, 9, 30, 0));
+
+        assertThat(Files.readString(backups.resolve(DatabaseBackup.STATUS_FILE)))
+                .startsWith("OK ").contains("pharmacy-20261220-093000.db");
+    }
+
+    @Test
+    void backup_removesTempFilesLeftByACrashedRun() throws Exception {
+        Path db = createDb(dir.resolve("pharmacy.db"), 1);
+        Path backups = Files.createDirectories(dir.resolve("backups"));
+        Path leftover = Files.writeString(backups.resolve("pharmacy-20261219-080000.db.tmp"), "half a copy");
+
+        new DatabaseBackup(db, backups).backup(LocalDateTime.of(2026, 12, 20, 9, 30, 0));
+
+        assertThat(leftover).doesNotExist();
+        assertThat(backups.resolve("pharmacy-20261220-093000.db")).exists();
+    }
+
+    @Test
     void prune_dropsOldBackupsButKeepsTheNewestTen() throws Exception {
         Path backups = Files.createDirectories(dir.resolve("backups"));
         LocalDate today = LocalDate.of(2026, 12, 20);
