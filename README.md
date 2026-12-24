@@ -30,7 +30,7 @@ Use the IntelliJ run configuration `PharmacySchedulerApplication`, or:
 .\mvnw.cmd spring-boot:run      # PowerShell
 ```
 
-Then open http://localhost:8080. Frontend-only changes: `cd frontend && npm run build`,
+Then open http://127.0.0.1:8080 (the server listens on this PC only). Frontend-only changes: `cd frontend && npm run build`,
 then restart the app.
 
 Tests: `./mvnw test`. `ScheduleEngineTest` holds the engine invariants — run it after

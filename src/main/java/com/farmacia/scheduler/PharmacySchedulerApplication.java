@@ -31,7 +31,9 @@ public class PharmacySchedulerApplication {
 	public void openBrowser() {
 		// Only open automatically when running as a packaged app, not during dev
 		if (System.getProperty("app.packaged") == null) return;
-		String url = "http://localhost:8080";
+		// 127.0.0.1, not localhost: the server listens on IPv4 loopback only (decision 047), and
+		// Windows may resolve localhost to the IPv6 address first.
+		String url = "http://127.0.0.1:8080";
 		// Prefer a Chromium browser in --app mode: a plain window with no tabs or
 		// address bar, so it doesn't read as a browser. Falls back to the default
 		// browser (full chrome) only if none is found. (decisions/028)
